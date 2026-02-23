@@ -11,6 +11,11 @@ export default function Topbar({ onMenuOpen }: TopbarProps) {
     root.setAttribute("data-theme", theme === "light" ? "dark" : "light");
   }
 
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    window.location.href = "/";
+  }
+
   return (
     <header
       className="sticky top-0 z-30 border-b"
@@ -46,6 +51,9 @@ export default function Topbar({ onMenuOpen }: TopbarProps) {
         <div className="flex items-center gap-2">
           <button type="button" className="btn btn-soft hidden md:inline-flex">
             New Scrape
+          </button>
+          <button type="button" className="btn btn-soft" onClick={handleLogout}>
+            Log out
           </button>
           <button
             type="button"
