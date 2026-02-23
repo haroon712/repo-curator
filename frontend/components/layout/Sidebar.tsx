@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const links = [
-  { href: "/", label: "Dashboard" },
+  { href: "/", label: "Home" },
+  { href: "/dashboard", label: "Dashboard" },
   { href: "/scrape", label: "New Scrape" },
   { href: "/jobs", label: "Jobs" },
   { href: "/datasets", label: "Datasets" },
@@ -39,7 +40,10 @@ export default function Sidebar({ onNavigate }: SidebarProps) {
       <nav className="space-y-2">
         <p className="px-1 text-xs uppercase tracking-wide muted">Navigation</p>
         {links.map((link) => {
-          const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
+          const active =
+            link.href === "/"
+              ? pathname === "/"
+              : pathname === link.href || pathname.startsWith(`${link.href}/`);
           return (
             <Link
               key={link.href}
