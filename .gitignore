@@ -52,3 +52,4 @@ backend/temp/
 *.jsonl
 *.parquet
 repo_data/
+uv.lock
