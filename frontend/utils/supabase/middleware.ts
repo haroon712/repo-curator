@@ -32,22 +32,29 @@ export async function updateSession(request: NextRequest) {
     } = await supabase.auth.getUser();
 
     const { pathname, search } = request.nextUrl;
-
     const protectedPrefixes = ["/dashboard", "/scrape", "/jobs", "/datasets", "/settings"];
     const isProtectedRoute = protectedPrefixes.some(
         (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
     );
 
+    let finalResponse = supabaseResponse;
+
     if (isProtectedRoute && !user) {
         const loginUrl = new URL("/login", request.url);
         loginUrl.searchParams.set("next", `${pathname}${search}`);
-        return NextResponse.redirect(loginUrl);
+        finalResponse = NextResponse.redirect(loginUrl);
+    } else if (user && (pathname === "/login" || pathname === "/")) {
+        // If redirecting to login or root while logged in, go to dashboard
+        finalResponse = NextResponse.redirect(new URL("/dashboard", request.url));
     }
 
-    // If redirecting to login while logged in, go to dashboard
-    if (user && pathname === "/login") {
-        return NextResponse.redirect(new URL("/dashboard", request.url));
+    // Ensure any cookies updated by Supabase (token refresh) are preserved on the Redirect response
+    if (finalResponse !== supabaseResponse) {
+        const cookiesToCopy = supabaseResponse.cookies.getAll();
+        cookiesToCopy.forEach(({ name, value, ...options }) => {
+            finalResponse.cookies.set({ name, value, ...options });
+        });
     }
 
-    return supabaseResponse;
+    return finalResponse;
 }
