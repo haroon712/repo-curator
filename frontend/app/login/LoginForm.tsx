@@ -20,7 +20,8 @@ export default function LoginForm({ nextParam }: LoginFormProps) {
     return nextParam;
   }, [nextParam]);
 
-  const [username, setUsername] = useState("");
+  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,41 +32,78 @@ export default function LoginForm({ nextParam }: LoginFormProps) {
     setError(null);
 
     try {
-      const response = await fetch("/api/auth/login", {
+      const endpoint = mode === "signup" ? "/api/auth/signup" : "/api/auth/login";
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password })
+        body: JSON.stringify({ email, password })
       });
 
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => null)) as { error?: string } | null;
-        setError(payload?.error ?? "Login failed.");
+      const data = (await response.json().catch(() => null)) as {
+        success?: boolean;
+        error?: string;
+        requires_confirmation?: boolean;
+        message?: string;
+      } | null;
+
+      if (!response.ok || !data?.success) {
+        setError(data?.error ?? "Authentication failed.");
+        setSubmitting(false);
         return;
       }
 
-      router.replace(safeRedirect);
-      router.refresh();
+      if (data.requires_confirmation) {
+        setError(data.message ?? "Please check your email to confirm your account.");
+        setSubmitting(false);
+        return;
+      }
+
+      // Hard redirect ensures cookies are definitively re-read by middleware
+      window.location.assign(safeRedirect);
     } catch {
       setError("Could not reach login endpoint.");
-    } finally {
       setSubmitting(false);
     }
   }
 
   return (
     <section className="card p-6">
-      <h2 className="text-xl font-semibold">Sign in</h2>
-      <p className="mt-1 text-sm muted">Use your configured admin credentials.</p>
+      <h2 className="text-xl font-semibold">{mode === "signin" ? "Sign in" : "Create account"}</h2>
+      <p className="mt-1 text-sm muted">Use Supabase email/password authentication.</p>
+
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          className={`btn ${mode === "signin" ? "btn-primary" : "btn-soft"} justify-center`}
+          onClick={() => {
+            setMode("signin");
+            setError(null);
+          }}
+        >
+          Sign in
+        </button>
+        <button
+          type="button"
+          className={`btn ${mode === "signup" ? "btn-primary" : "btn-soft"} justify-center`}
+          onClick={() => {
+            setMode("signup");
+            setError(null);
+          }}
+        >
+          Create account
+        </button>
+      </div>
 
       <form onSubmit={handleSubmit} className="mt-5 space-y-4">
         <label className="block">
-          <span className="text-xs uppercase tracking-wide muted">Username</span>
+          <span className="text-xs uppercase tracking-wide muted">Email</span>
           <input
             required
-            value={username}
-            onChange={(event) => setUsername(event.target.value)}
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
             className="input-shell mt-1 w-full text-sm"
-            autoComplete="username"
+            autoComplete="email"
           />
         </label>
 
@@ -77,14 +115,20 @@ export default function LoginForm({ nextParam }: LoginFormProps) {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             className="input-shell mt-1 w-full text-sm"
-            autoComplete="current-password"
+            autoComplete={mode === "signup" ? "new-password" : "current-password"}
           />
         </label>
 
         {error ? <p className="text-sm text-rose-300">{error}</p> : null}
 
         <button type="submit" className="btn btn-primary w-full justify-center" disabled={submitting}>
-          {submitting ? "Signing in..." : "Sign in"}
+          {submitting
+            ? mode === "signup"
+              ? "Creating account..."
+              : "Signing in..."
+            : mode === "signup"
+              ? "Create account"
+              : "Sign in"}
         </button>
       </form>
 

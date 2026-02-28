@@ -1,4 +1,3 @@
-import ExtractionOptions from "@/components/scrape/ExtractionOptions";
 import ScrapeForm from "@/components/scrape/ScrapeForm";
 
 export default function ScrapePage() {
@@ -9,7 +8,6 @@ export default function ScrapePage() {
         <p className="page-subtitle">Configure repository extraction and output format options.</p>
       </section>
       <ScrapeForm />
-      <ExtractionOptions />
     </div>
   );
 }

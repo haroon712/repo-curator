@@ -12,7 +12,8 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
           <p className="text-xs uppercase tracking-[0.22em] muted">RepoCurator</p>
           <h1 className="mt-3 text-3xl font-semibold leading-tight">Secure Research Dataset Operations</h1>
           <p className="mt-4 max-w-xl text-sm muted">
-            Sign in to launch scraping jobs, inspect logs, and curate export-ready datasets from GitHub repositories.
+            Create an account or sign in to launch scraping jobs, inspect logs, and curate export-ready datasets from
+            GitHub repositories.
           </p>
 
           <div className="mt-8 grid gap-3 sm:grid-cols-3">
