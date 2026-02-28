@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 type SearchPreviewItem = {
   id: number;
@@ -32,7 +32,8 @@ function parseRepoIdentifier(input: string) {
 
 export default function ScrapeForm() {
   const router = useRouter();
-  const [repoInput, setRepoInput] = useState("");
+  const searchParams = useSearchParams();
+  const [repoInput, setRepoInput] = useState(searchParams.get("q") ?? "");
   const [branch, setBranch] = useState("main");
   const [outputFormat, setOutputFormat] = useState("TXT");
   const [shallowClone, setShallowClone] = useState(true);

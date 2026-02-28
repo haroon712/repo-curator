@@ -4,12 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const links = [
-  { href: "/", label: "Home" },
   { href: "/dashboard", label: "Dashboard" },
   { href: "/scrape", label: "New Scrape" },
   { href: "/jobs", label: "Jobs" },
-  { href: "/datasets", label: "Datasets" },
-  { href: "/settings", label: "Settings" }
+  { href: "/datasets", label: "Datasets" }
 ];
 
 type SidebarProps = {
@@ -29,12 +27,6 @@ export default function Sidebar({ onNavigate }: SidebarProps) {
       <div className="mb-8 px-2">
         <p className="text-xs uppercase tracking-wider muted">RepoCurator</p>
         <h1 className="text-xl font-semibold">Control Panel</h1>
-      </div>
-
-      <div className="card mb-6 p-3">
-        <p className="text-xs muted">Workspace</p>
-        <p className="mt-1 text-sm font-semibold">Research Ops</p>
-        <p className="text-xs muted">Pro Plan</p>
       </div>
 
       <nav className="space-y-2">
@@ -64,13 +56,6 @@ export default function Sidebar({ onNavigate }: SidebarProps) {
           );
         })}
       </nav>
-
-      <div className="mt-6 rounded-lg border p-3 text-xs muted">
-        <p>Storage</p>
-        <p className="mt-1 font-semibold" style={{ color: "var(--text)" }}>
-          47.2 GB / 100 GB
-        </p>
-      </div>
     </aside>
   );
 }
