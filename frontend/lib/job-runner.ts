@@ -1,10 +1,13 @@
 import { spawn } from "child_process";
+import { createHash } from "crypto";
 import { promises as fs } from "fs";
+import os from "os";
 import path from "path";
 import { createAdminClient } from "@/utils/supabase/admin";
 
 type JobRow = {
   id: string;
+  owner_id: string;
   status: string;
   config: {
     branch?: string;
@@ -22,14 +25,126 @@ type JobTargetRow = {
 };
 
 const runningJobs = new Set<string>();
-const WORK_ROOT = process.env.JOB_WORKSPACE_DIR || path.join(process.cwd(), ".job-workspace");
+const WORK_ROOT = process.env.JOB_WORKSPACE_DIR || path.join(os.tmpdir(), "repo-curator-job-workspace");
+const MAX_FILE_CONTENT_BYTES = parsePositiveInt(process.env.JOB_MAX_FILE_CONTENT_BYTES, 200_000);
+const MAX_FILE_READ_BYTES = parsePositiveInt(process.env.JOB_MAX_FILE_READ_BYTES, 2_000_000);
+const UPSERT_BATCH_SIZE = 200;
 
 function nowIso() {
   return new Date().toISOString();
 }
 
+function parsePositiveInt(value: string | undefined, fallback: number) {
+  if (!value) return fallback;
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isInteger(parsed) || parsed <= 0) return fallback;
+  return parsed;
+}
+
 function sanitizeRepoName(repo: string) {
   return repo.replace(/[^\w.-]/g, "_");
+}
+
+function normalizeDbPath(value: string) {
+  return value.replace(/\\/g, "/");
+}
+
+function shouldSkipDirectory(name: string) {
+  return name === ".git" || name === "node_modules" || name === ".next";
+}
+
+function isLikelyBinary(buffer: Buffer) {
+  if (buffer.length === 0) return false;
+  const sampleLength = Math.min(buffer.length, 8192);
+  let suspicious = 0;
+  for (let index = 0; index < sampleLength; index += 1) {
+    const byte = buffer[index];
+    if (byte === 0) return true;
+    if (byte < 7 || (byte > 14 && byte < 32)) suspicious += 1;
+  }
+  return suspicious / sampleLength > 0.3;
+}
+
+async function ensureScrapeResult(job: JobRow, totalRepos: number) {
+  const supabase = createAdminClient();
+  try {
+    const { data, error } = await supabase
+      .from("scrape_results")
+      .upsert(
+        {
+          job_id: job.id,
+          owner_id: job.owner_id,
+          status: job.status === "CANCELED" ? "CANCELED" : "QUEUED",
+          output_format: job.config?.output_format ?? null,
+          total_repos: totalRepos
+        },
+        { onConflict: "job_id" }
+      )
+      .select("id")
+      .single();
+
+    if (error || !data) return null;
+    return data.id as string;
+  } catch {
+    return null;
+  }
+}
+
+async function updateScrapeResult(scrapeResultId: string | null, patch: Record<string, unknown>) {
+  if (!scrapeResultId) return;
+  const supabase = createAdminClient();
+  await supabase
+    .from("scrape_results")
+    .update({
+      ...patch,
+      updated_at: nowIso()
+    })
+    .eq("id", scrapeResultId);
+}
+
+async function updateScrapeResultByJobId(jobId: string, patch: Record<string, unknown>) {
+  const supabase = createAdminClient();
+  await supabase
+    .from("scrape_results")
+    .update({
+      ...patch,
+      updated_at: nowIso()
+    })
+    .eq("job_id", jobId);
+}
+
+async function upsertScrapedRepository(
+  scrapeResultId: string | null,
+  payload: {
+    jobId: string;
+    ownerId: string;
+    repoFullName: string;
+    status: "CLONING" | "COMPLETED" | "FAILED" | "CANCELED";
+    fileCount?: number;
+    error?: string | null;
+    startedAt?: string;
+    completedAt?: string;
+    metadata?: Record<string, unknown>;
+  }
+) {
+  if (!scrapeResultId) return;
+
+  const supabase = createAdminClient();
+  await supabase.from("scraped_repositories").upsert(
+    {
+      scrape_result_id: scrapeResultId,
+      job_id: payload.jobId,
+      owner_id: payload.ownerId,
+      repo_full_name: payload.repoFullName,
+      status: payload.status,
+      file_count: payload.fileCount ?? null,
+      error: payload.error ?? null,
+      started_at: payload.startedAt ?? null,
+      completed_at: payload.completedAt ?? null,
+      metadata: payload.metadata ?? {}
+    },
+    { onConflict: "scrape_result_id,repo_full_name" }
+  );
 }
 
 async function appendLog(jobId: string, level: "info" | "warn" | "error", message: string) {
@@ -85,23 +200,145 @@ async function getJobStatus(jobId: string) {
   return data.status as string;
 }
 
-async function countFiles(rootDir: string) {
-  const stack = [rootDir];
+type ScrapedFileRow = {
+  scrape_result_id: string;
+  job_id: string;
+  owner_id: string;
+  repo_full_name: string;
+  file_path: string;
+  file_ext: string | null;
+  byte_size: number;
+  content: string | null;
+  content_truncated: boolean;
+  content_sha256: string | null;
+  updated_at: string;
+};
+
+async function clearScrapedFilesForRepo(scrapeResultId: string | null, repoFullName: string) {
+  if (!scrapeResultId) return;
+  const supabase = createAdminClient();
+  const { error } = await supabase
+    .from("scraped_files")
+    .delete()
+    .eq("scrape_result_id", scrapeResultId)
+    .eq("repo_full_name", repoFullName);
+  if (error) {
+    throw new Error(`Failed to clear old scraped files: ${error.message}`);
+  }
+}
+
+async function upsertScrapedFiles(rows: ScrapedFileRow[]) {
+  if (rows.length === 0) return;
+  const supabase = createAdminClient();
+  for (let start = 0; start < rows.length; start += UPSERT_BATCH_SIZE) {
+    const batch = rows.slice(start, start + UPSERT_BATCH_SIZE);
+    const { error } = await supabase
+      .from("scraped_files")
+      .upsert(batch, { onConflict: "scrape_result_id,repo_full_name,file_path" });
+    if (error) {
+      throw new Error(`Failed to persist scraped files: ${error.message}`);
+    }
+  }
+}
+
+async function ingestRepositoryFiles(options: {
+  rootDir: string;
+  scrapeResultId: string | null;
+  jobId: string;
+  ownerId: string;
+  repoFullName: string;
+}) {
+  const stack = [options.rootDir];
+  const rows: ScrapedFileRow[] = [];
   let fileCount = 0;
+  let binaryCount = 0;
+  let oversizedCount = 0;
+  let truncatedCount = 0;
+  const timestamp = nowIso();
+
   while (stack.length > 0) {
     const current = stack.pop()!;
     const entries = await fs.readdir(current, { withFileTypes: true });
     for (const entry of entries) {
-      const full = path.join(current, entry.name);
+      const fullPath = path.join(current, entry.name);
       if (entry.isDirectory()) {
-        if (entry.name === ".git" || entry.name === "node_modules" || entry.name === ".next") continue;
-        stack.push(full);
-      } else if (entry.isFile()) {
-        fileCount += 1;
+        if (shouldSkipDirectory(entry.name)) continue;
+        stack.push(fullPath);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+
+      fileCount += 1;
+      const relativePath = normalizeDbPath(path.relative(options.rootDir, fullPath));
+      const extension = path.extname(relativePath).slice(1).toLowerCase() || null;
+      const stat = await fs.stat(fullPath);
+      const fileBytes = Number(stat.size);
+
+      if (fileBytes > MAX_FILE_READ_BYTES) {
+        oversizedCount += 1;
+        if (options.scrapeResultId) {
+          rows.push({
+            scrape_result_id: options.scrapeResultId,
+            job_id: options.jobId,
+            owner_id: options.ownerId,
+            repo_full_name: options.repoFullName,
+            file_path: relativePath,
+            file_ext: extension,
+            byte_size: fileBytes,
+            content: null,
+            content_truncated: true,
+            content_sha256: null,
+            updated_at: timestamp
+          });
+        }
+        continue;
+      }
+
+      const buffer = await fs.readFile(fullPath);
+      const sha256 = createHash("sha256").update(buffer).digest("hex");
+      const isBinary = isLikelyBinary(buffer);
+      if (isBinary) binaryCount += 1;
+
+      let content: string | null = null;
+      let truncated = false;
+      if (!isBinary) {
+        if (buffer.length > MAX_FILE_CONTENT_BYTES) {
+          content = buffer.subarray(0, MAX_FILE_CONTENT_BYTES).toString("utf8");
+          truncated = true;
+          truncatedCount += 1;
+        } else {
+          content = buffer.toString("utf8");
+        }
+      }
+
+      if (options.scrapeResultId) {
+        rows.push({
+          scrape_result_id: options.scrapeResultId,
+          job_id: options.jobId,
+          owner_id: options.ownerId,
+          repo_full_name: options.repoFullName,
+          file_path: relativePath,
+          file_ext: extension,
+          byte_size: fileBytes,
+          content,
+          content_truncated: truncated,
+          content_sha256: sha256,
+          updated_at: timestamp
+        });
       }
     }
   }
-  return fileCount;
+
+  await clearScrapedFilesForRepo(options.scrapeResultId, options.repoFullName);
+  await upsertScrapedFiles(rows);
+
+  return {
+    fileCount,
+    persistedCount: rows.length,
+    binaryCount,
+    oversizedCount,
+    truncatedCount
+  };
 }
 
 function runGitClone(options: {
@@ -149,6 +386,8 @@ function runGitClone(options: {
 
 async function processJob(jobId: string) {
   const { job, targets } = await getJobAndTargets(jobId);
+  const scrapeResultId = await ensureScrapeResult(job, targets.length);
+
   if (targets.length === 0) {
     await appendLog(jobId, "error", "No targets found for job.");
     await updateJob(jobId, {
@@ -157,11 +396,30 @@ async function processJob(jobId: string) {
       completed_at: nowIso(),
       error: "No targets found."
     });
+    await updateScrapeResult(scrapeResultId, {
+      status: "FAILED",
+      started_at: nowIso(),
+      completed_at: nowIso(),
+      total_repos: 0,
+      successful_repos: 0,
+      failed_repos: 0,
+      files_total: 0,
+      error: "No targets found."
+    });
     return;
   }
 
   if (job.status === "CANCELED") {
     await appendLog(jobId, "warn", "Job already canceled before start.");
+    await updateScrapeResult(scrapeResultId, {
+      status: "CANCELED",
+      started_at: nowIso(),
+      completed_at: nowIso(),
+      total_repos: targets.length,
+      successful_repos: 0,
+      failed_repos: 0,
+      files_total: 0
+    });
     return;
   }
 
@@ -173,6 +431,16 @@ async function processJob(jobId: string) {
     progress: 5,
     error: null
   });
+  await updateScrapeResult(scrapeResultId, {
+    status: "CLONING",
+    started_at: startedAt,
+    output_format: job.config?.output_format ?? null,
+    total_repos: targets.length,
+    successful_repos: 0,
+    failed_repos: 0,
+    files_total: 0,
+    error: null
+  });
   await appendLog(jobId, "info", `Job started with ${targets.length} target(s).`);
 
   const jobDir = path.join(WORK_ROOT, jobId);
@@ -180,29 +448,63 @@ async function processJob(jobId: string) {
 
   let successCount = 0;
   let failedCount = 0;
+  let filesTotal = 0;
   const warnings: string[] = [];
   const shallowClone = job.config?.shallow_clone !== false;
   const branch = job.config?.branch;
 
   try {
     for (let index = 0; index < targets.length; index += 1) {
+      const target = targets[index];
       const currentStatus = await getJobStatus(jobId);
       if (currentStatus === "CANCELED") {
+        const canceledAt = nowIso();
         await appendLog(jobId, "warn", "Job canceled by user.");
         await updateJob(jobId, {
           status: "CANCELED",
-          completed_at: nowIso(),
+          completed_at: canceledAt,
           progress: 100,
           current_step: "canceled"
+        });
+        await upsertScrapedRepository(scrapeResultId, {
+          jobId: job.id,
+          ownerId: job.owner_id,
+          repoFullName: target.repo_full_name,
+          status: "CANCELED",
+          startedAt: canceledAt,
+          completedAt: canceledAt,
+          metadata: {
+            position: target.position,
+            job_target_id: target.id
+          }
+        });
+        await updateScrapeResult(scrapeResultId, {
+          status: "CANCELED",
+          completed_at: canceledAt,
+          successful_repos: successCount,
+          failed_repos: failedCount,
+          files_total: filesTotal,
+          warnings
         });
         return;
       }
 
-      const target = targets[index];
       const repoSlug = sanitizeRepoName(target.repo_full_name);
       const destination = path.join(jobDir, `${index + 1}_${repoSlug}`);
+      const targetStartedAt = nowIso();
 
-      await updateTarget(target.id, { status: "CLONING", started_at: nowIso() });
+      await updateTarget(target.id, { status: "CLONING", started_at: targetStartedAt });
+      await upsertScrapedRepository(scrapeResultId, {
+        jobId: job.id,
+        ownerId: job.owner_id,
+        repoFullName: target.repo_full_name,
+        status: "CLONING",
+        startedAt: targetStartedAt,
+        metadata: {
+          position: target.position,
+          job_target_id: target.id
+        }
+      });
       await updateJob(jobId, {
         status: "CLONING",
         current_repo: target.repo_full_name,
@@ -227,22 +529,72 @@ async function processJob(jobId: string) {
           current_step: "extracting",
           progress: Math.max(10, Math.floor(((index + 0.5) / targets.length) * 90))
         });
-        const files = await countFiles(destination);
-        await appendLog(jobId, "info", `${target.repo_full_name}: indexed ${files} files.`);
+        const ingestion = await ingestRepositoryFiles({
+          rootDir: destination,
+          scrapeResultId,
+          jobId: job.id,
+          ownerId: job.owner_id,
+          repoFullName: target.repo_full_name
+        });
+        await appendLog(
+          jobId,
+          "info",
+          `${target.repo_full_name}: indexed ${ingestion.fileCount} files, persisted ${ingestion.persistedCount} records.`
+        );
+        if (ingestion.binaryCount > 0 || ingestion.oversizedCount > 0 || ingestion.truncatedCount > 0) {
+          await appendLog(
+            jobId,
+            "warn",
+            `${target.repo_full_name}: binary=${ingestion.binaryCount}, oversized=${ingestion.oversizedCount}, truncated=${ingestion.truncatedCount}.`
+          );
+        }
+        const targetCompletedAt = nowIso();
 
         await updateTarget(target.id, {
           status: "COMPLETED",
-          file_count: files,
-          completed_at: nowIso()
+          file_count: ingestion.fileCount,
+          completed_at: targetCompletedAt
+        });
+        await upsertScrapedRepository(scrapeResultId, {
+          jobId: job.id,
+          ownerId: job.owner_id,
+          repoFullName: target.repo_full_name,
+          status: "COMPLETED",
+          fileCount: ingestion.fileCount,
+          startedAt: targetStartedAt,
+          completedAt: targetCompletedAt,
+          metadata: {
+            position: target.position,
+            job_target_id: target.id,
+            persisted_files: ingestion.persistedCount,
+            binary_files: ingestion.binaryCount,
+            oversized_files: ingestion.oversizedCount,
+            truncated_files: ingestion.truncatedCount
+          }
         });
         successCount += 1;
+        filesTotal += ingestion.fileCount;
       } catch (error) {
         const message = error instanceof Error ? error.message : "Unknown clone error.";
+        const targetCompletedAt = nowIso();
         await appendLog(jobId, "error", `${target.repo_full_name}: ${message}`);
         await updateTarget(target.id, {
           status: "FAILED",
           error: message,
-          completed_at: nowIso()
+          completed_at: targetCompletedAt
+        });
+        await upsertScrapedRepository(scrapeResultId, {
+          jobId: job.id,
+          ownerId: job.owner_id,
+          repoFullName: target.repo_full_name,
+          status: "FAILED",
+          error: message,
+          startedAt: targetStartedAt,
+          completedAt: targetCompletedAt,
+          metadata: {
+            position: target.position,
+            job_target_id: target.id
+          }
         });
         failedCount += 1;
         warnings.push(`${target.repo_full_name}: ${message}`);
@@ -258,6 +610,15 @@ async function processJob(jobId: string) {
         error: "All targets failed to clone.",
         warnings
       });
+      await updateScrapeResult(scrapeResultId, {
+        status: "FAILED",
+        completed_at: nowIso(),
+        successful_repos: successCount,
+        failed_repos: failedCount,
+        files_total: filesTotal,
+        warnings,
+        error: "All targets failed to clone."
+      });
       await appendLog(jobId, "error", "Job failed: all targets failed.");
       return;
     }
@@ -267,6 +628,15 @@ async function processJob(jobId: string) {
       progress: 100,
       completed_at: nowIso(),
       current_step: "finalized",
+      warnings,
+      error: null
+    });
+    await updateScrapeResult(scrapeResultId, {
+      status: "COMPLETED",
+      completed_at: nowIso(),
+      successful_repos: successCount,
+      failed_repos: failedCount,
+      files_total: filesTotal,
       warnings,
       error: null
     });
@@ -294,6 +664,11 @@ export function startJobRunner(jobId: string) {
           progress: 100,
           completed_at: nowIso(),
           current_step: "failed",
+          error: message
+        }).catch(() => undefined);
+        await updateScrapeResultByJobId(jobId, {
+          status: "FAILED",
+          completed_at: nowIso(),
           error: message
         }).catch(() => undefined);
       })
