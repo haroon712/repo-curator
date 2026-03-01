@@ -111,6 +111,7 @@ create table if not exists public.scraped_files (
   file_path text not null,
   file_ext text null,
   byte_size bigint not null default 0 check (byte_size >= 0),
+  is_selected boolean not null default true,
   content text null,
   content_truncated boolean not null default false,
   content_sha256 text null,
@@ -127,6 +128,12 @@ on public.scraped_files (job_id, repo_full_name, created_at desc);
 
 create index if not exists scraped_files_job_path_idx
 on public.scraped_files (job_id, file_path);
+
+alter table public.scraped_files
+add column if not exists is_selected boolean not null default true;
+
+create index if not exists scraped_files_selected_idx
+on public.scraped_files (job_id, repo_full_name, is_selected);
 
 create or replace function public.set_updated_at()
 returns trigger
