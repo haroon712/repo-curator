@@ -1,19 +1,28 @@
-import type { JobStatus } from "@/lib/data";
+type RepoStatus =
+  | "QUEUED"
+  | "PENDING"
+  | "CLONING"
+  | "EXTRACTING"
+  | "COMPLETED"
+  | "FAILED"
+  | "CANCELED";
 
 type Repo = {
   repoUrl: string;
   datasetId: string;
-  status: JobStatus;
+  status: RepoStatus | string;
   files: number;
   format: string;
   createdAt: string;
 };
 
-function statusColor(status: JobStatus) {
+function statusColor(status: string) {
+  if (status === "PENDING") return "#71717a";
   if (status === "QUEUED") return "#71717a";
   if (status === "CLONING") return "#58a6ff";
   if (status === "EXTRACTING") return "#d29922";
   if (status === "COMPLETED") return "#2ea043";
+  if (status === "CANCELED") return "#f97316";
   return "#f85149";
 }
 
