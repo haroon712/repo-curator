@@ -2,77 +2,85 @@
 
 **RepoCurator** is a research-grade GitHub scraper and dataset curator designed to find, clone, and process repositories into high-quality datasets for LLM training and software research.
 
+Originally conceived as a Python FastAPI backend and Next.js frontend, the project has been migrated to a **Unified Next.js and TypeScript architecture** to provide a seamless, high-performance control panel and processing engine in a single codebase.
+
 ## ✨ Features
 
 -   **Deep Search:** Leverages GitHub API to find repositories based on complex queries.
--   **Efficient Cloning:** Uses shallow cloning (`--depth 1`) to minimize disk usage and bandwidth.
+-   **Efficient Cloning:** Uses shallow cloning (`--depth 1`) via Node.js child processes to minimize disk usage and bandwidth.
 -   **Smart Cleaning:** Automatically filters files by extension and content, excluding noise like `node_modules` or build artifacts.
--   **Structured Output:** Aggregates processed data into `JSONL` and `Parquet` formats, ready for HuggingFace or local analysis.
+-   **Structured Output:** Aggregates processed data into `JSONL` and formats ready for HuggingFace or local analysis.
 -   **Premium Dashboard:** A modern, interactive UI built with Next.js and Shadcn/UI to manage scraping jobs in real-time.
 
 ---
 
 ## 🛠️ Technology Stack
 
-### Backend (The Engine)
--   **Language:** Python 3.11+
--   **Framework:** [FastAPI](https://fastapi.tiangolo.com/)
--   **Git Operations:** GitPython / Subprocess
--   **API Interaction:** PyGithub & Httpx
--   **Database:** SQLite (SQLAlchemy + Alembic)
+RepoCurator now uses a modern fullstack JavaScript/TypeScript approach:
 
-### Frontend (The Control Panel)
 -   **Framework:** [Next.js 14+](https://nextjs.org/) (App Router)
+-   **Language:** TypeScript
+-   **Database & Auth:** [Supabase](https://supabase.com/)
 -   **Styling:** Tailwind CSS & Shadcn/UI
--   **State Management:** Zustand & TanStack Query
--   **Icons:** Lucide React
+-   **State Management:** Zustand & TanStack Query (React Query)
+-   **Git Operations:** Node.js Child Processes (`git clone --depth 1`)
 
 ---
 
 ## 📂 Project Structure
 
 ```text
-├── backend/            # Python FastAPI backend
-├── frontend/           # Next.js frontend
-├── implementation_plan.md # Detailed dev roadmap
-├── stack.md            # Technology stack details
-└── plan.md             # Initial project brainstorming
+├── frontend/                 # Main Next.js Fullstack Application
+│   ├── app/                  # Next.js App Router (Pages and API Routes)
+│   ├── components/           # Reusable UI (Zinc or GitHub-inspired)
+│   ├── utils/                # Supabase helpers and Engine Processing Logic
+│   └── public/               # Static assets and Exports
+├── implementation_plan.md    # Legacy Python development phases
+├── plan.md                   # Core research objectives and methodology
+├── stack.md                  # Legacy technology stack details
+└── README.md                 # This file
 ```
 
 ---
 
 ## 🚀 Getting Started
 
-### 1. Prerequisite
-- Python 3.11+
+### 1. Prerequisites
 - Node.js 18+
 - pnpm or npm
 - GitHub Personal Access Token (for API access)
+- [Supabase](https://supabase.com/) Project (for Database & Authentication)
 
-### 2. Backend Setup
-```bash
-cd backend
-python -m venv venv
-source venv/bin/activate  # Or `venv\Scripts\activate` on Windows
-pip install -r requirements.txt
-uvicorn main:app --reload
-```
+### 2. Setup
 
-### 3. Frontend Setup
+First, navigate to the frontend directory:
 ```bash
 cd frontend
-pnpm install  # or `npm install`
+pnpm install  # or npm install
+```
+
+### 3. Configuration
+
+Create a `.env.local` file in the `frontend` directory based on `.env.example`:
+
+```env
+NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
+SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role
+GITHUB_TOKEN=your_github_token_here
+JOB_WORKSPACE_DIR=.job-workspace
+```
+
+### 4. Running the Dev Server
+
+Start the application:
+```bash
 npm run dev
 ```
 
----
+The application will be available at [http://localhost:3000](http://localhost:3000).
 
-## 📝 Configuration
-Create a `.env` file in the `backend` directory with the following:
-```env
-GITHUB_TOKEN=your_github_token_here
-OUTPUT_DIR=./data
-```
+---
 
 ## 📄 License
 This project is licensed under the MIT License.
