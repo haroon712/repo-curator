@@ -64,33 +64,6 @@ export const jobs = [
   }
 ];
 
-export const datasets = [
-  {
-    id: "ds_20260220_001",
-    repo: "acme/next-data-lab",
-    files: 318,
-    size: "128 MB",
-    format: "JSONL",
-    createdAt: "2026-02-20 08:13"
-  },
-  {
-    id: "ds_20260220_002",
-    repo: "acme/app-router-showcase",
-    files: 141,
-    size: "42 MB",
-    format: "TXT",
-    createdAt: "2026-02-20 09:34"
-  },
-  {
-    id: "ds_20260220_003",
-    repo: "acme/research-ui-kit",
-    files: 259,
-    size: "77 MB",
-    format: "Parquet",
-    createdAt: "2026-02-20 09:48"
-  }
-];
-
 export const activity = [
   "job_c174: File filtering started",
   "job_b9dd: Repository validated",
@@ -98,4 +71,3 @@ export const activity = [
   "job_b9dd: Clone step initialized",
   "job_9f2a: Dataset finalized"
 ];
-

@@ -2,7 +2,6 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 
 type TopbarProps = {
   onMenuOpen: () => void;
@@ -15,7 +14,7 @@ export default function Topbar({ onMenuOpen }: TopbarProps) {
   function handleSearch(e: FormEvent) {
     e.preventDefault();
     if (!searchQuery.trim()) return;
-    router.push(`/scrape?q=${encodeURIComponent(searchQuery.trim())}`);
+    router.push(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
   }
   function toggleTheme() {
     const root = document.documentElement;
@@ -59,16 +58,13 @@ export default function Topbar({ onMenuOpen }: TopbarProps) {
         <form className="hidden flex-1 px-4 lg:block" onSubmit={handleSearch}>
           <input
             className="input-shell w-full text-sm"
-            placeholder="Search jobs, datasets, repositories..."
+            placeholder="Search jobs, datasets, repositories, files..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </form>
 
         <div className="flex items-center gap-2">
-          <Link href="/scrape" className="btn btn-soft hidden md:inline-flex">
-            New Scrape
-          </Link>
           <button type="button" className="btn btn-soft" onClick={handleLogout}>
             Log out
           </button>

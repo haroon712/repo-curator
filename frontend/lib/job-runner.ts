@@ -29,6 +29,29 @@ const WORK_ROOT = process.env.JOB_WORKSPACE_DIR || path.join(os.tmpdir(), "repo-
 const MAX_FILE_CONTENT_BYTES = parsePositiveInt(process.env.JOB_MAX_FILE_CONTENT_BYTES, 200_000);
 const MAX_FILE_READ_BYTES = parsePositiveInt(process.env.JOB_MAX_FILE_READ_BYTES, 2_000_000);
 const UPSERT_BATCH_SIZE = 200;
+const SKIP_DIR_NAMES = new Set([
+  ".git",
+  ".next",
+  "node_modules",
+  "__pycache__",
+  ".pytest_cache",
+  ".mypy_cache",
+  ".tox",
+  ".venv",
+  "venv",
+  "env",
+  "site-packages",
+  "dist",
+  "build",
+  "coverage"
+]);
+const SKIP_EXACT_FILE_NAMES = new Set([
+  ".ds_store",
+  "thumbs.db",
+  ".python-version",
+  ".envrc"
+]);
+const SKIP_FILE_SUFFIXES = [".pyc", ".pyo", ".pyd"];
 
 function nowIso() {
   return new Date().toISOString();
@@ -50,7 +73,16 @@ function normalizeDbPath(value: string) {
 }
 
 function shouldSkipDirectory(name: string) {
-  return name === ".git" || name === "node_modules" || name === ".next";
+  return SKIP_DIR_NAMES.has(name.toLowerCase());
+}
+
+function shouldSkipFile(filePath: string) {
+  const normalized = normalizeDbPath(filePath).toLowerCase();
+  const basename = path.basename(normalized);
+  if (basename === ".env" || basename.startsWith(".env.")) return true;
+  if (SKIP_EXACT_FILE_NAMES.has(basename)) return true;
+  if (SKIP_FILE_SUFFIXES.some((suffix) => basename.endsWith(suffix))) return true;
+  return false;
 }
 
 function isLikelyBinary(buffer: Buffer) {
@@ -208,6 +240,7 @@ type ScrapedFileRow = {
   file_path: string;
   file_ext: string | null;
   byte_size: number;
+  is_selected: boolean;
   content: string | null;
   content_truncated: boolean;
   content_sha256: string | null;
@@ -250,7 +283,8 @@ async function ingestRepositoryFiles(options: {
 }) {
   const stack = [options.rootDir];
   const rows: ScrapedFileRow[] = [];
-  let fileCount = 0;
+  let discoveredCount = 0;
+  let filteredOutCount = 0;
   let binaryCount = 0;
   let oversizedCount = 0;
   let truncatedCount = 0;
@@ -268,8 +302,13 @@ async function ingestRepositoryFiles(options: {
       }
       if (!entry.isFile()) continue;
 
-      fileCount += 1;
+      discoveredCount += 1;
       const relativePath = normalizeDbPath(path.relative(options.rootDir, fullPath));
+      if (shouldSkipFile(relativePath)) {
+        filteredOutCount += 1;
+        continue;
+      }
+
       const extension = path.extname(relativePath).slice(1).toLowerCase() || null;
       const stat = await fs.stat(fullPath);
       const fileBytes = Number(stat.size);
@@ -285,6 +324,7 @@ async function ingestRepositoryFiles(options: {
             file_path: relativePath,
             file_ext: extension,
             byte_size: fileBytes,
+            is_selected: true,
             content: null,
             content_truncated: true,
             content_sha256: null,
@@ -320,6 +360,7 @@ async function ingestRepositoryFiles(options: {
           file_path: relativePath,
           file_ext: extension,
           byte_size: fileBytes,
+          is_selected: true,
           content,
           content_truncated: truncated,
           content_sha256: sha256,
@@ -333,7 +374,9 @@ async function ingestRepositoryFiles(options: {
   await upsertScrapedFiles(rows);
 
   return {
-    fileCount,
+    discoveredCount,
+    filteredOutCount,
+    indexedCount: rows.length,
     persistedCount: rows.length,
     binaryCount,
     oversizedCount,
@@ -539,20 +582,25 @@ async function processJob(jobId: string) {
         await appendLog(
           jobId,
           "info",
-          `${target.repo_full_name}: indexed ${ingestion.fileCount} files, persisted ${ingestion.persistedCount} records.`
+          `${target.repo_full_name}: discovered ${ingestion.discoveredCount}, kept ${ingestion.indexedCount} after filters, persisted ${ingestion.persistedCount} records.`
         );
-        if (ingestion.binaryCount > 0 || ingestion.oversizedCount > 0 || ingestion.truncatedCount > 0) {
+        if (
+          ingestion.binaryCount > 0 ||
+          ingestion.oversizedCount > 0 ||
+          ingestion.truncatedCount > 0 ||
+          ingestion.filteredOutCount > 0
+        ) {
           await appendLog(
             jobId,
             "warn",
-            `${target.repo_full_name}: binary=${ingestion.binaryCount}, oversized=${ingestion.oversizedCount}, truncated=${ingestion.truncatedCount}.`
+            `${target.repo_full_name}: filtered=${ingestion.filteredOutCount}, binary=${ingestion.binaryCount}, oversized=${ingestion.oversizedCount}, truncated=${ingestion.truncatedCount}.`
           );
         }
         const targetCompletedAt = nowIso();
 
         await updateTarget(target.id, {
           status: "COMPLETED",
-          file_count: ingestion.fileCount,
+          file_count: ingestion.indexedCount,
           completed_at: targetCompletedAt
         });
         await upsertScrapedRepository(scrapeResultId, {
@@ -560,12 +608,14 @@ async function processJob(jobId: string) {
           ownerId: job.owner_id,
           repoFullName: target.repo_full_name,
           status: "COMPLETED",
-          fileCount: ingestion.fileCount,
+          fileCount: ingestion.indexedCount,
           startedAt: targetStartedAt,
           completedAt: targetCompletedAt,
           metadata: {
             position: target.position,
             job_target_id: target.id,
+            discovered_files: ingestion.discoveredCount,
+            filtered_files: ingestion.filteredOutCount,
             persisted_files: ingestion.persistedCount,
             binary_files: ingestion.binaryCount,
             oversized_files: ingestion.oversizedCount,
@@ -573,7 +623,7 @@ async function processJob(jobId: string) {
           }
         });
         successCount += 1;
-        filesTotal += ingestion.fileCount;
+        filesTotal += ingestion.indexedCount;
       } catch (error) {
         const message = error instanceof Error ? error.message : "Unknown clone error.";
         const targetCompletedAt = nowIso();
