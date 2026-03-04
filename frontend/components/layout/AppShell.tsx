@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
 import Sidebar from "@/components/layout/Sidebar";
 import Topbar from "@/components/layout/Topbar";
 
@@ -11,16 +10,10 @@ type AppShellProps = {
 
 export default function AppShell({ children }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const pathname = usePathname();
-  const isPublicRoute = pathname === "/" || pathname.startsWith("/login");
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", "dark");
   }, []);
-
-  if (isPublicRoute) {
-    return <main className="h-screen overflow-y-auto">{children}</main>;
-  }
 
   return (
     <div className="h-screen">

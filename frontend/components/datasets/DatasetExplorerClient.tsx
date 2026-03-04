@@ -68,7 +68,7 @@ export default function DatasetExplorerClient({
   }, [files, selectedFileId]);
 
   async function refreshFiles() {
-    const response = await fetch(`/api/datasets/${datasetId}/files?limit=2000`, { cache: "no-store" });
+    const response = await fetch(`/api/datasets/${datasetId}/files?limit=1000`, { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
       throw new Error(payload.error ?? "Failed to refresh files.");
