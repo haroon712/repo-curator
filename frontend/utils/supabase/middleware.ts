@@ -1,60 +1,51 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { getSupabaseEnv } from "@/lib/supabase/env";
+
+const protectedPrefixes = ["/dashboard", "/scrape", "/jobs", "/datasets", "/settings", "/search"];
+const authRoutes = new Set(["/login", "/signup"]);
 
 export async function updateSession(request: NextRequest) {
-    let supabaseResponse = NextResponse.next({
-        request,
+  let supabaseResponse = NextResponse.next({ request });
+  const { supabaseUrl, supabaseAnonKey } = getSupabaseEnv();
+
+  const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet) {
+        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+        supabaseResponse = NextResponse.next({ request });
+        cookiesToSet.forEach(({ name, value, options }) => supabaseResponse.cookies.set(name, value, options));
+      }
+    }
+  });
+
+  const {
+    data: { user }
+  } = await supabase.auth.getUser();
+
+  const { pathname, search } = request.nextUrl;
+  const isProtectedRoute = protectedPrefixes.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+
+  let finalResponse = supabaseResponse;
+
+  if (isProtectedRoute && !user) {
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("next", `${pathname}${search}`);
+    finalResponse = NextResponse.redirect(loginUrl);
+  } else if (user && authRoutes.has(pathname)) {
+    finalResponse = NextResponse.redirect(new URL("/dashboard", request.url));
+  }
+
+  if (finalResponse !== supabaseResponse) {
+    supabaseResponse.cookies.getAll().forEach(({ name, value, ...options }) => {
+      finalResponse.cookies.set({ name, value, ...options });
     });
+  }
 
-    const supabase = createServerClient(
-        (process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL)!,
-        (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY)!,
-        {
-            cookies: {
-                getAll() {
-                    return request.cookies.getAll();
-                },
-                setAll(cookiesToSet) {
-                    cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-                    supabaseResponse = NextResponse.next({
-                        request,
-                    });
-                    cookiesToSet.forEach(({ name, value, options }) =>
-                        supabaseResponse.cookies.set(name, value, options)
-                    );
-                },
-            },
-        }
-    );
-
-    const {
-        data: { user },
-    } = await supabase.auth.getUser();
-
-    const { pathname, search } = request.nextUrl;
-    const protectedPrefixes = ["/dashboard", "/scrape", "/jobs", "/datasets", "/settings"];
-    const isProtectedRoute = protectedPrefixes.some(
-        (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-    );
-
-    let finalResponse = supabaseResponse;
-
-    if (isProtectedRoute && !user) {
-        const loginUrl = new URL("/login", request.url);
-        loginUrl.searchParams.set("next", `${pathname}${search}`);
-        finalResponse = NextResponse.redirect(loginUrl);
-    } else if (user && (pathname === "/login" || pathname === "/")) {
-        // If redirecting to login or root while logged in, go to dashboard
-        finalResponse = NextResponse.redirect(new URL("/dashboard", request.url));
-    }
-
-    // Ensure any cookies updated by Supabase (token refresh) are preserved on the Redirect response
-    if (finalResponse !== supabaseResponse) {
-        const cookiesToCopy = supabaseResponse.cookies.getAll();
-        cookiesToCopy.forEach(({ name, value, ...options }) => {
-            finalResponse.cookies.set({ name, value, ...options });
-        });
-    }
-
-    return finalResponse;
+  return finalResponse;
 }

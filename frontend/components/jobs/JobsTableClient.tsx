@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { RealtimeChannel } from "@supabase/supabase-js";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createClient as createBrowserSupabaseClient } from "@/utils/supabase/client";
 
 type JobItem = {
   id: string;
@@ -15,6 +17,9 @@ type JobItem = {
   stale?: boolean;
   error?: string | null;
 };
+
+const FALLBACK_REFRESH_MS = 30_000;
+const REALTIME_REFRESH_DEBOUNCE_MS = 500;
 
 function statusColor(status: string) {
   if (status === "QUEUED") return "#71717a";
@@ -45,10 +50,16 @@ function calcDuration(startedAt: string | null, completedAt: string | null) {
   return `${minutes}:${seconds}`;
 }
 
-export default function JobsTableClient() {
-  const [items, setItems] = useState<JobItem[]>([]);
-  const [loading, setLoading] = useState(true);
+type JobsTableClientProps = {
+  initialItems?: JobItem[];
+};
+
+export default function JobsTableClient({ initialItems = [] }: JobsTableClientProps) {
+  const [items, setItems] = useState<JobItem[]>(initialItems);
+  const [loading, setLoading] = useState(initialItems.length === 0);
   const [error, setError] = useState<string | null>(null);
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const fetchJobs = useCallback(async () => {
     try {
@@ -71,16 +82,71 @@ export default function JobsTableClient() {
   }, []);
 
   useEffect(() => {
-    void fetchJobs();
+    if (initialItems.length === 0) {
+      void fetchJobs();
+    }
+  }, [fetchJobs, initialItems.length]);
+
+  useEffect(() => {
+    const supabase = createBrowserSupabaseClient();
+    let channel: RealtimeChannel | null = null;
+    let active = true;
+
+    const scheduleRefresh = () => {
+      if (refreshTimerRef.current) return;
+      refreshTimerRef.current = setTimeout(() => {
+        refreshTimerRef.current = null;
+        void fetchJobs();
+      }, REALTIME_REFRESH_DEBOUNCE_MS);
+    };
+
+    const setupSubscription = async () => {
+      const {
+        data: { user }
+      } = await supabase.auth.getUser();
+
+      if (!active || !user) return;
+
+      channel = supabase
+        .channel(`jobs-table:${user.id}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "jobs",
+            filter: `owner_id=eq.${user.id}`
+          },
+          scheduleRefresh
+        )
+        .subscribe((status) => {
+          if (!active) return;
+          setRealtimeConnected(status === "SUBSCRIBED");
+        });
+    };
+
+    void setupSubscription();
     const interval = setInterval(() => {
       void fetchJobs();
-    }, 4000);
-    return () => clearInterval(interval);
+    }, FALLBACK_REFRESH_MS);
+
+    return () => {
+      active = false;
+      clearInterval(interval);
+      if (refreshTimerRef.current) {
+        clearTimeout(refreshTimerRef.current);
+        refreshTimerRef.current = null;
+      }
+      if (channel) {
+        void supabase.removeChannel(channel);
+      }
+    };
   }, [fetchJobs]);
 
   const rows = useMemo(() => {
     return items.map((job) => {
-      const progress = typeof job.progress === "number" ? job.progress : job.status === "COMPLETED" ? 100 : 0;
+      const progress =
+        typeof job.progress === "number" ? job.progress : job.status === "COMPLETED" ? 100 : 0;
       return {
         ...job,
         progress
@@ -90,6 +156,9 @@ export default function JobsTableClient() {
 
   return (
     <div className="card card-lift table-shell overflow-x-auto">
+      <div className="border-b px-4 py-2 text-xs muted">
+        Updates: {realtimeConnected ? "Realtime connected" : "Realtime reconnecting (fallback polling active)"}
+      </div>
       {error ? <p className="px-4 py-3 text-sm" style={{ color: "#f87171" }}>{error}</p> : null}
       {loading ? <p className="px-4 py-3 text-sm muted">Loading jobs...</p> : null}
       {!loading && rows.length === 0 ? <p className="px-4 py-3 text-sm muted">No jobs found.</p> : null}
@@ -114,7 +183,10 @@ export default function JobsTableClient() {
                 <td className="px-4 py-3">{job.current_repo || "-"}</td>
                 <td className="px-4 py-3">{job.target_count ?? "-"}</td>
                 <td className="px-4 py-3">
-                  <span className="status-pill border" style={{ color: statusColor(job.status), borderColor: statusColor(job.status) }}>
+                  <span
+                    className="status-pill border"
+                    style={{ color: statusColor(job.status), borderColor: statusColor(job.status) }}
+                  >
                     {job.status}
                     {job.stale ? " (STALE)" : ""}
                   </span>

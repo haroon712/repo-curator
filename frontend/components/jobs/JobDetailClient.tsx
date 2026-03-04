@@ -1,10 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import JobProgress from "@/components/jobs/JobProgress";
-import JobSteps from "@/components/jobs/JobSteps";
-import LogViewer from "@/components/jobs/LogViewer";
+import { createClient as createBrowserSupabaseClient } from "@/utils/supabase/client";
+
+const JobSteps = dynamic(() => import("@/components/jobs/JobSteps"), {
+  loading: () => <div className="card p-6 text-sm muted">Loading pipeline steps...</div>
+});
+
+const LogViewer = dynamic(() => import("@/components/jobs/LogViewer"), {
+  loading: () => <div className="card p-6 text-sm muted">Loading logs...</div>
+});
 
 type JobDetail = {
   id: string;
@@ -50,6 +59,9 @@ type ScrapedFileDetail = ScrapedFileItem & {
   content: string | null;
 };
 
+const FALLBACK_REFRESH_MS = 30_000;
+const REALTIME_REFRESH_DEBOUNCE_MS = 700;
+
 function stepIndexFromStatus(status: string) {
   if (status === "QUEUED") return 0;
   if (status === "CLONING") return 1;
@@ -84,6 +96,8 @@ export default function JobDetailClient({ jobId }: { jobId: string }) {
   const [summary, setSummary] = useState<{ total: number; completed: number; failed: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [canceling, setCanceling] = useState(false);
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const fetchData = useCallback(async () => {
     try {
@@ -105,9 +119,11 @@ export default function JobDetailClient({ jobId }: { jobId: string }) {
       setJob((jobPayload.job ?? null) as JobDetail | null);
       setTargets((jobPayload.targets ?? []) as Target[]);
       setSummary((jobPayload.summary ?? null) as { total: number; completed: number; failed: number } | null);
+
       if (logsResponse.ok) {
         setLogs((logsPayload.items ?? []) as LogItem[]);
       }
+
       if (filesResponse.ok) {
         const nextFiles = (filesPayload.items ?? []) as ScrapedFileItem[];
         setFiles(nextFiles);
@@ -122,6 +138,7 @@ export default function JobDetailClient({ jobId }: { jobId: string }) {
         setError(filesPayload.error ?? "scraped_files table not configured.");
         return;
       }
+
       setError(null);
     } catch {
       setError("Failed to load job details.");
@@ -130,15 +147,79 @@ export default function JobDetailClient({ jobId }: { jobId: string }) {
 
   useEffect(() => {
     void fetchData();
-    const interval = setInterval(() => {
+
+    const supabase = createBrowserSupabaseClient();
+    let channel: RealtimeChannel | null = null;
+    let active = true;
+
+    const scheduleRefresh = () => {
+      if (refreshTimerRef.current) return;
+      refreshTimerRef.current = setTimeout(() => {
+        refreshTimerRef.current = null;
+        void fetchData();
+      }, REALTIME_REFRESH_DEBOUNCE_MS);
+    };
+
+    const setupSubscription = async () => {
+      const {
+        data: { user }
+      } = await supabase.auth.getUser();
+
+      if (!active || !user) return;
+
+      channel = supabase
+        .channel(`job-detail:${user.id}:${jobId}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "jobs", filter: `id=eq.${jobId}` },
+          scheduleRefresh
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "job_targets", filter: `job_id=eq.${jobId}` },
+          scheduleRefresh
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "job_logs", filter: `job_id=eq.${jobId}` },
+          scheduleRefresh
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "scraped_files", filter: `job_id=eq.${jobId}` },
+          scheduleRefresh
+        )
+        .subscribe((status) => {
+          if (!active) return;
+          setRealtimeConnected(status === "SUBSCRIBED");
+        });
+    };
+
+    void setupSubscription();
+
+    const fallbackInterval = setInterval(() => {
       void fetchData();
-    }, 3000);
-    return () => clearInterval(interval);
-  }, [fetchData]);
+    }, FALLBACK_REFRESH_MS);
+
+    return () => {
+      active = false;
+      clearInterval(fallbackInterval);
+
+      if (refreshTimerRef.current) {
+        clearTimeout(refreshTimerRef.current);
+        refreshTimerRef.current = null;
+      }
+
+      if (channel) {
+        void supabase.removeChannel(channel);
+      }
+    };
+  }, [fetchData, jobId]);
 
   const canCancel = useMemo(() => {
     return job ? ["QUEUED", "CLONING", "EXTRACTING"].includes(job.status) : false;
   }, [job]);
+
   const selectedFile = useMemo(
     () => files.find((item) => item.id === selectedFileId) ?? null,
     [files, selectedFileId]
@@ -152,6 +233,7 @@ export default function JobDetailClient({ jobId }: { jobId: string }) {
 
     let canceled = false;
     setFilePreviewLoading(true);
+
     void fetch(`/api/jobs/${jobId}/files?file_id=${selectedFileId}`, { cache: "no-store" })
       .then((response) => response.json().then((payload) => ({ ok: response.ok, payload })))
       .then(({ ok, payload }) => {
@@ -179,6 +261,7 @@ export default function JobDetailClient({ jobId }: { jobId: string }) {
   const handleCancel = async () => {
     if (!canCancel) return;
     setCanceling(true);
+
     try {
       const response = await fetch(`/api/jobs/${jobId}`, {
         method: "PATCH",
@@ -207,6 +290,9 @@ export default function JobDetailClient({ jobId }: { jobId: string }) {
         <div>
           <h1 className="page-title">Job {jobId}</h1>
           <p className="page-subtitle">Live execution details and processing logs.</p>
+          <p className="mt-1 text-xs muted">
+            Updates: {realtimeConnected ? "Realtime connected" : "Realtime reconnecting (fallback polling active)"}
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <button className="btn btn-soft" type="button" onClick={handleCancel} disabled={!canCancel || canceling}>
@@ -226,7 +312,13 @@ export default function JobDetailClient({ jobId }: { jobId: string }) {
           <span className="status-pill border">Targets: {summary?.total ?? job?.target_count ?? 0}</span>
           <span className="status-pill border">Completed: {summary?.completed ?? 0}</span>
           <span className="status-pill border">Failed: {summary?.failed ?? 0}</span>
-          <span className="status-pill border" style={{ color: statusTone(job?.status || "QUEUED"), borderColor: statusTone(job?.status || "QUEUED") }}>
+          <span
+            className="status-pill border"
+            style={{
+              color: statusTone(job?.status || "QUEUED"),
+              borderColor: statusTone(job?.status || "QUEUED")
+            }}
+          >
             Status: {job?.status || "UNKNOWN"}
           </span>
         </div>
