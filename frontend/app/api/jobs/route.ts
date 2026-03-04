@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { createHash } from "crypto";
+import { cacheAside } from "@/lib/cache/cache-aside";
+import { cacheKeys } from "@/lib/cache/keys";
+import { getJobsCacheVersion, invalidateJobsCache } from "@/lib/cache/jobs-cache";
 import { createClient } from "@/utils/supabase/server";
 import { clampNumber, decodeCursor, encodeCursor, parseOptionalBoolean, parseOptionalInt } from "@/lib/api";
 import { buildGitHubSearchQuery, normalizeSearchFilters } from "@/lib/search-filters";
@@ -468,6 +471,7 @@ export async function POST(request: Request) {
   }
 
   startJobRunner(job.id);
+  await invalidateJobsCache(user.id);
 
   return NextResponse.json(
     {
@@ -549,15 +553,75 @@ export async function GET(request: Request) {
     );
   }
 
-  let query = supabase.from("jobs").select("*").eq("owner_id", ownerId);
-  if (statuses.length > 0) {
-    query = query.in("status", statuses);
-  }
-  query = query.order(sortField, { ascending: direction === "asc" }).range(offset, offset + limit - 1);
+  const cacheVersion = await getJobsCacheVersion(ownerId);
+  const fingerprint = [
+    statuses.join(",") || "all",
+    String(limit),
+    String(offset),
+    sortField,
+    direction,
+    `v${cacheVersion}`
+  ].join(":");
 
-  const { data, error } = await query;
-  if (error) {
-    if (error.message.includes("does not exist")) {
+  try {
+    const payload = await cacheAside({
+      key: cacheKeys.jobsList(ownerId, fingerprint),
+      ttlSeconds: 20,
+      loader: async () => {
+        let query = supabase
+          .from("jobs")
+          .select(
+            "id,status,progress,created_at,started_at,completed_at,target_count,current_repo,error,last_heartbeat_at"
+          )
+          .eq("owner_id", ownerId);
+
+        if (statuses.length > 0) {
+          query = query.in("status", statuses);
+        }
+
+        query = query
+          .order(sortField, { ascending: direction === "asc" })
+          .range(offset, offset + limit - 1);
+
+        const { data, error } = await query;
+        if (error) {
+          if (error.message.includes("does not exist")) {
+            throw new Error("JOBS_TABLE_MISSING");
+          }
+          throw new Error("JOBS_FETCH_FAILED");
+        }
+
+        const now = Date.now();
+        const items = (data ?? []).map((job: Record<string, unknown>) => {
+          const summary: Record<string, unknown> = { ...job };
+          const lastHeartbeat =
+            typeof job.last_heartbeat_at === "string" ? job.last_heartbeat_at : undefined;
+
+          if (lastHeartbeat && typeof job.status === "string" && RUNNING_STATUSES.has(job.status)) {
+            const last = Date.parse(lastHeartbeat);
+            if (!Number.isNaN(last)) {
+              summary.last_heartbeat_at = lastHeartbeat;
+              summary.stale = now - last > STALE_AFTER_MS;
+            }
+          }
+
+          return summary;
+        });
+
+        return {
+          items,
+          next_cursor: items.length === limit ? encodeCursor({ offset: offset + limit }) : null
+        };
+      }
+    });
+
+    return NextResponse.json(payload, {
+      headers: {
+        "Cache-Control": "private, max-age=0, s-maxage=20, stale-while-revalidate=40"
+      }
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "JOBS_TABLE_MISSING") {
       return NextResponse.json(
         { error: "Jobs table not configured. Create the jobs table in Supabase." },
         { status: 501 }
@@ -565,23 +629,4 @@ export async function GET(request: Request) {
     }
     return NextResponse.json({ error: "Failed to fetch jobs." }, { status: 500 });
   }
-
-  const now = Date.now();
-  const items = (data ?? []).map((job: Record<string, unknown>) => {
-    const summary: Record<string, unknown> = { ...job };
-    const lastHeartbeat = typeof job.last_heartbeat_at === "string" ? job.last_heartbeat_at : undefined;
-
-    if (lastHeartbeat && typeof job.status === "string" && RUNNING_STATUSES.has(job.status)) {
-      const last = Date.parse(lastHeartbeat);
-      if (!Number.isNaN(last)) {
-        summary.last_heartbeat_at = lastHeartbeat;
-        summary.stale = now - last > STALE_AFTER_MS;
-      }
-    }
-
-    return summary;
-  });
-
-  const nextCursor = items.length === limit ? encodeCursor({ offset: offset + limit }) : null;
-  return NextResponse.json({ items, next_cursor: nextCursor });
 }

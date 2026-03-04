@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { cacheAside } from "@/lib/cache/cache-aside";
+import { cacheKeys } from "@/lib/cache/keys";
+import { getJobsCacheVersion, invalidateJobsCache } from "@/lib/cache/jobs-cache";
 import { createClient } from "@/utils/supabase/server";
 
 type Params = {
@@ -19,48 +22,79 @@ export async function GET(_request: Request, { params }: Params) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
 
-  const { data: job, error: jobError } = await supabase
-    .from("jobs")
-    .select("*")
-    .eq("id", params.jobId)
-    .eq("owner_id", user.id)
-    .maybeSingle();
+  const cacheVersion = await getJobsCacheVersion(user.id);
+  const cacheKey = cacheKeys.jobDetail(user.id, params.jobId, cacheVersion);
 
-  if (jobError) {
-    if (jobError.message.includes("does not exist")) {
+  try {
+    const payload = await cacheAside({
+      key: cacheKey,
+      ttlSeconds: 15,
+      loader: async () => {
+        const { data: job, error: jobError } = await supabase
+          .from("jobs")
+          .select(
+            "id,status,progress,current_repo,current_step,error,created_at,started_at,completed_at,target_count"
+          )
+          .eq("id", params.jobId)
+          .eq("owner_id", user.id)
+          .maybeSingle();
+
+        if (jobError) {
+          if (jobError.message.includes("does not exist")) {
+            throw new Error("JOBS_TABLE_MISSING");
+          }
+          throw new Error("JOB_FETCH_FAILED");
+        }
+        if (!job) {
+          throw new Error("JOB_NOT_FOUND");
+        }
+
+        const { data: targets, error: targetError } = await supabase
+          .from("job_targets")
+          .select("id,repo_full_name,status,file_count,error")
+          .eq("job_id", params.jobId)
+          .order("position", { ascending: true });
+
+        if (targetError && !targetError.message.includes("does not exist")) {
+          throw new Error("TARGETS_FETCH_FAILED");
+        }
+
+        const targetRows = targets ?? [];
+        const completed = targetRows.filter((target) => target.status === "COMPLETED").length;
+        const failed = targetRows.filter((target) => target.status === "FAILED").length;
+
+        return {
+          job,
+          targets: targetRows,
+          summary: {
+            total: targetRows.length,
+            completed,
+            failed
+          }
+        };
+      }
+    });
+
+    return NextResponse.json(payload, {
+      headers: {
+        "Cache-Control": "private, max-age=0, s-maxage=15, stale-while-revalidate=30"
+      }
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "JOBS_TABLE_MISSING") {
       return NextResponse.json(
         { error: "Jobs table not configured. Create the jobs table in Supabase." },
         { status: 501 }
       );
     }
+    if (error instanceof Error && error.message === "JOB_NOT_FOUND") {
+      return NextResponse.json({ error: "Job not found." }, { status: 404 });
+    }
+    if (error instanceof Error && error.message === "TARGETS_FETCH_FAILED") {
+      return NextResponse.json({ error: "Failed to fetch job targets." }, { status: 500 });
+    }
     return NextResponse.json({ error: "Failed to fetch job." }, { status: 500 });
   }
-  if (!job) {
-    return NextResponse.json({ error: "Job not found." }, { status: 404 });
-  }
-
-  const { data: targets, error: targetError } = await supabase
-    .from("job_targets")
-    .select("*")
-    .eq("job_id", params.jobId)
-    .order("position", { ascending: true });
-
-  if (targetError && !targetError.message.includes("does not exist")) {
-    return NextResponse.json({ error: "Failed to fetch job targets." }, { status: 500 });
-  }
-
-  const completed = (targets ?? []).filter((target) => target.status === "COMPLETED").length;
-  const failed = (targets ?? []).filter((target) => target.status === "FAILED").length;
-
-  return NextResponse.json({
-    job,
-    targets: targets ?? [],
-    summary: {
-      total: (targets ?? []).length,
-      completed,
-      failed
-    }
-  });
 }
 
 export async function PATCH(request: Request, { params }: Params) {
@@ -121,6 +155,7 @@ export async function PATCH(request: Request, { params }: Params) {
     level: "warn",
     message: "Cancellation requested by user."
   });
+  await invalidateJobsCache(user.id);
 
   return NextResponse.json({ success: true });
 }

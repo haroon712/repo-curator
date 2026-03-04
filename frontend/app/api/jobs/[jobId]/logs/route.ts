@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { cacheAside } from "@/lib/cache/cache-aside";
+import { cacheKeys } from "@/lib/cache/keys";
+import { getJobsCacheVersion } from "@/lib/cache/jobs-cache";
 import { clampNumber } from "@/lib/api";
 import { createClient } from "@/utils/supabase/server";
 
@@ -49,33 +52,72 @@ export async function GET(request: Request, { params }: Params) {
     limit = clampNumber(parsed, 1, 500);
   }
 
-  let query = supabase.from("job_logs").select("*").eq("job_id", params.jobId);
-
+  let before: number | null = null;
   if (beforeRaw) {
-    const before = Number.parseInt(beforeRaw, 10);
+    before = Number.parseInt(beforeRaw, 10);
     if (!Number.isInteger(before) || before <= 0) {
       return NextResponse.json(
         { error: "Invalid request parameters.", field_errors: { before: "before must be a positive integer id." } },
         { status: 400 }
       );
     }
-    query = query.lt("id", before);
   }
 
+  let after: number | null = null;
   if (afterRaw) {
-    const after = Number.parseInt(afterRaw, 10);
+    after = Number.parseInt(afterRaw, 10);
     if (!Number.isInteger(after) || after <= 0) {
       return NextResponse.json(
         { error: "Invalid request parameters.", field_errors: { after: "after must be a positive integer id." } },
         { status: 400 }
       );
     }
-    query = query.gt("id", after);
   }
 
-  const { data, error } = await query.order("id", { ascending: true }).limit(limit);
-  if (error) {
-    if (error.message.includes("does not exist")) {
+  const cacheVersion = await getJobsCacheVersion(user.id);
+  const fingerprint = `limit:${limit}:before:${before ?? "none"}:after:${after ?? "none"}`;
+
+  try {
+    const payload = await cacheAside({
+      key: cacheKeys.jobLogs(user.id, params.jobId, fingerprint, cacheVersion),
+      ttlSeconds: 10,
+      loader: async () => {
+        let query = supabase
+          .from("job_logs")
+          .select("id,level,message,created_at")
+          .eq("job_id", params.jobId);
+
+        if (before !== null) {
+          query = query.lt("id", before);
+        }
+
+        if (after !== null) {
+          query = query.gt("id", after);
+        }
+
+        const { data, error } = await query.order("id", { ascending: true }).limit(limit);
+        if (error) {
+          if (error.message.includes("does not exist")) {
+            throw new Error("JOB_LOGS_TABLE_MISSING");
+          }
+          throw new Error("JOB_LOGS_FETCH_FAILED");
+        }
+
+        const logs = data ?? [];
+        return {
+          items: logs,
+          next_after: logs.length > 0 ? logs[logs.length - 1].id : null
+        };
+      }
+    });
+
+    return NextResponse.json(payload, {
+      headers: {
+        "Cache-Control": "private, max-age=0, s-maxage=10, stale-while-revalidate=30"
+      }
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "JOB_LOGS_TABLE_MISSING") {
       return NextResponse.json(
         { error: "job_logs table not configured. Create the job_logs table in Supabase." },
         { status: 501 }
@@ -83,8 +125,4 @@ export async function GET(request: Request, { params }: Params) {
     }
     return NextResponse.json({ error: "Failed to fetch logs." }, { status: 500 });
   }
-
-  const logs = data ?? [];
-  const nextAfter = logs.length > 0 ? logs[logs.length - 1].id : null;
-  return NextResponse.json({ items: logs, next_after: nextAfter });
 }

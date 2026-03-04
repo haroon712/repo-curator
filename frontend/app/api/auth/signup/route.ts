@@ -6,34 +6,50 @@ type SignUpBody = {
   password?: string;
 };
 
+const DUPLICATE_EMAIL_MESSAGE = "This email is already registered. Please log in instead.";
+
+function isDuplicateSignupAttempt(errorMessage?: string, identities?: Array<unknown>) {
+  const normalized = (errorMessage ?? "").toLowerCase();
+  if (
+    normalized.includes("already registered") ||
+    normalized.includes("already exists") ||
+    normalized.includes("duplicate")
+  ) {
+    return true;
+  }
+
+  // Supabase may return an obfuscated user with no identities for an existing email.
+  return Array.isArray(identities) && identities.length === 0;
+}
+
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as SignUpBody | null;
-  if (!body?.email || !body?.password) {
+  const email = body?.email?.trim().toLowerCase();
+  const password = body?.password ?? "";
+
+  if (!email || !password) {
     return NextResponse.json({ error: "Missing email or password." }, { status: 400 });
+  }
+
+  if (password.length < 8) {
+    return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
   }
 
   const supabase = createClient();
   const { data, error } = await supabase.auth.signUp({
-    email: body.email,
-    password: body.password
+    email,
+    password
   });
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+  if (isDuplicateSignupAttempt(error?.message, data.user?.identities)) {
+    return NextResponse.json({ error: DUPLICATE_EMAIL_MESSAGE }, { status: 409 });
   }
 
-  const user = data.user;
-  const session = data.session;
-
-  if (!user) {
-    return NextResponse.json(
-      { error: "Signup completed but no user was returned." },
-      { status: 400 }
-    );
+  if (error || !data.user) {
+    return NextResponse.json({ error: error?.message ?? "Unable to create account." }, { status: 400 });
   }
 
-  // If session is null, it usually means email confirmation is required
-  if (!session) {
+  if (!data.session) {
     return NextResponse.json({
       success: true,
       requires_confirmation: true,

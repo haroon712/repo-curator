@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { clampNumber, decodeCursor, encodeCursor } from "@/lib/api";
+import { cacheAside } from "@/lib/cache/cache-aside";
+import { cacheKeys } from "@/lib/cache/keys";
 import { buildGitHubSearchQuery, normalizeSearchFilters } from "@/lib/search-filters";
 import { GitHubApiError, searchGitHubRepositories } from "@/lib/github";
 
-export const runtime = "nodejs";
+export const runtime = "edge";
 
 type CursorPayload = { page: number };
 
@@ -62,34 +64,46 @@ export async function GET(request: Request) {
   const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || process.env.GITHUB_PAT;
 
   try {
-    const result = await searchGitHubRepositories({
-      query: searchQuery,
-      page,
-      perPage,
-      token
+    const payload = await cacheAside({
+      key: cacheKeys.githubSearch(`${searchQuery}:page:${page}:perPage:${perPage}`),
+      ttlSeconds: 60,
+      loader: async () => {
+        const result = await searchGitHubRepositories({
+          query: searchQuery,
+          page,
+          perPage,
+          token
+        });
+
+        const cappedTotal = Math.min(result.total_count, 1000);
+        const maxPages = Math.max(1, Math.ceil(cappedTotal / perPage));
+        const nextCursor = page < maxPages ? encodeCursor({ page: page + 1 }) : null;
+
+        return {
+          total_count: result.total_count,
+          items: result.items.map((item) => ({
+            id: item.id,
+            full_name: item.full_name,
+            html_url: item.html_url,
+            stars: item.stargazers_count,
+            language: item.language,
+            topics: item.topics ?? [],
+            pushed_at: item.pushed_at,
+            archived: item.archived,
+            fork: item.fork
+          })),
+          next_cursor: nextCursor,
+          truncated: result.truncated,
+          cap: result.truncated ? 1000 : undefined,
+          rate_limit: result.rate_limit
+        };
+      }
     });
 
-    const cappedTotal = Math.min(result.total_count, 1000);
-    const maxPages = Math.max(1, Math.ceil(cappedTotal / perPage));
-    const nextCursor = page < maxPages ? encodeCursor({ page: page + 1 }) : null;
-
-    return NextResponse.json({
-      total_count: result.total_count,
-      items: result.items.map((item) => ({
-        id: item.id,
-        full_name: item.full_name,
-        html_url: item.html_url,
-        stars: item.stargazers_count,
-        language: item.language,
-        topics: item.topics ?? [],
-        pushed_at: item.pushed_at,
-        archived: item.archived,
-        fork: item.fork
-      })),
-      next_cursor: nextCursor,
-      truncated: result.truncated,
-      cap: result.truncated ? 1000 : undefined,
-      rate_limit: result.rate_limit
+    return NextResponse.json(payload, {
+      headers: {
+        "Cache-Control": "public, max-age=0, s-maxage=60, stale-while-revalidate=120"
+      }
     });
   } catch (error) {
     if (error instanceof GitHubApiError) {
