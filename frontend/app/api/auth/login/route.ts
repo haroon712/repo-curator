@@ -8,18 +8,25 @@ type LoginBody = {
 
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as LoginBody | null;
-  if (!body?.email || !body?.password) {
+  const email = body?.email?.trim().toLowerCase();
+  const password = body?.password ?? "";
+
+  if (!email || !password) {
     return NextResponse.json({ error: "Missing email or password." }, { status: 400 });
+  }
+
+  if (password.length < 8) {
+    return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
   }
 
   const supabase = createClient();
   const { data, error } = await supabase.auth.signInWithPassword({
-    email: body.email,
-    password: body.password
+    email,
+    password
   });
 
   if (error || !data.user) {
-    return NextResponse.json({ error: error?.message ?? "Invalid credentials." }, { status: 401 });
+    return NextResponse.json({ error: error?.message ?? "Invalid email or password." }, { status: 401 });
   }
 
   return NextResponse.json({ success: true });
