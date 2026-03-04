@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 
 type TopbarProps = {
@@ -10,6 +11,7 @@ type TopbarProps = {
 export default function Topbar({ onMenuOpen }: TopbarProps) {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
+  const [loggingOut, setLoggingOut] = useState(false);
 
   function handleSearch(e: FormEvent) {
     e.preventDefault();
@@ -23,8 +25,9 @@ export default function Topbar({ onMenuOpen }: TopbarProps) {
   }
 
   async function handleLogout() {
+    setLoggingOut(true);
     await fetch("/api/auth/logout", { method: "POST" });
-    window.location.href = "/";
+    window.location.assign("/login");
   }
 
   return (
@@ -50,7 +53,7 @@ export default function Topbar({ onMenuOpen }: TopbarProps) {
             className="flex h-8 w-8 items-center justify-center rounded-lg border text-xs font-semibold"
             style={{ background: "var(--card-soft)" }}
           >
-            RC
+            <Image src="/favicon.png" alt="RepoCurator" width={20} height={20} />
           </div>
           <p className="text-sm muted">Research Dataset Engineering Dashboard</p>
         </div>
@@ -65,8 +68,8 @@ export default function Topbar({ onMenuOpen }: TopbarProps) {
         </form>
 
         <div className="flex items-center gap-2">
-          <button type="button" className="btn btn-soft" onClick={handleLogout}>
-            Log out
+          <button type="button" className="btn btn-soft" onClick={handleLogout} disabled={loggingOut}>
+            {loggingOut ? "Logging out..." : "Log out"}
           </button>
           <button
             type="button"
