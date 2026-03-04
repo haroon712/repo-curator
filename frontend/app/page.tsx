@@ -1,4 +1,7 @@
 import Link from "next/link";
+import Image from "next/image";
+
+export const revalidate = 300;
 
 export default function LandingPage() {
   return (
@@ -16,13 +19,19 @@ export default function LandingPage() {
 
       <main className="relative mx-auto flex w-full max-w-6xl flex-col gap-8">
         <header className="card flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
-          <div>
+          <div className="flex items-center gap-3">
+            <Image src="/favicon.png" alt="RepoCurator" width={32} height={32} priority />
+            <div>
             <p className="text-xs uppercase tracking-[0.22em] muted">RepoCurator</p>
             <h1 className="mt-1 text-lg font-semibold">Research Dataset Operations</h1>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <Link href="/login" className="btn btn-soft">
               Sign in
+            </Link>
+            <Link href="/signup" className="btn btn-soft">
+              Sign up
             </Link>
             <Link href="/dashboard" className="btn btn-primary">
               Open dashboard
@@ -41,6 +50,9 @@ export default function LandingPage() {
           <div className="mt-7 flex flex-wrap gap-3">
             <Link href="/login" className="btn btn-primary">
               Start Secure Session
+            </Link>
+            <Link href="/signup" className="btn btn-soft">
+              Create account
             </Link>
             <a href="#features" className="btn btn-soft">
               Explore features
