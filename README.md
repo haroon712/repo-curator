@@ -1,86 +1,69 @@
-# 🚀 RepoCurator
+# RepoCurator
 
-**RepoCurator** is a research-grade GitHub scraper and dataset curator designed to find, clone, and process repositories into high-quality datasets for LLM training and software research.
+RepoCurator is a research-grade GitHub scraper and dataset curator designed to find, clone, and process repositories into high-quality datasets for LLM training and software research.
 
-Originally conceived as a Python FastAPI backend and Next.js frontend, the project has been migrated to a **Unified Next.js and TypeScript architecture** to provide a seamless, high-performance control panel and processing engine in a single codebase.
+The project uses a unified Next.js and TypeScript architecture to provide a high-performance control panel and processing engine in a single codebase.
 
-## ✨ Features
+## Features
+- Deep search via GitHub API
+- Efficient shallow cloning (`--depth 1`)
+- Smart cleaning (filters noisy folders and binary content)
+- Structured output (TXT and JSONL)
+- Modern dashboard for jobs, logs, and datasets
 
--   **Deep Search:** Leverages GitHub API to find repositories based on complex queries.
--   **Efficient Cloning:** Uses shallow cloning (`--depth 1`) via Node.js child processes to minimize disk usage and bandwidth.
--   **Smart Cleaning:** Automatically filters files by extension and content, excluding noise like `node_modules` or build artifacts.
--   **Structured Output:** Aggregates processed data into `JSONL` and formats ready for HuggingFace or local analysis.
--   **Premium Dashboard:** A modern, interactive UI built with Next.js and Shadcn/UI to manage scraping jobs in real-time.
+## Technology Stack
+- Next.js 14 (App Router)
+- TypeScript
+- Supabase (Auth + Postgres)
+- Tailwind + Shadcn/UI
+- GitHub API integration
 
----
+## Quickstart
+1. Prerequisites:
+   - Node.js 18+
+   - pnpm or npm
+   - GitHub token
+   - Supabase project
+2. Install:
+   ```bash
+   cd frontend
+   pnpm install  # or npm install
+   ```
+3. Configure environment:
+   - Copy `frontend/.env.example` to `frontend/.env.local` and fill values.
+4. Run:
+   ```bash
+   npm run dev
+   ```
+5. Open http://localhost:3000
 
-## 🛠️ Technology Stack
+## Deploy
+See `frontend/docs/deploy.md`.
 
-RepoCurator now uses a modern fullstack JavaScript/TypeScript approach:
+Optional one-click deploy (replace with your repo URL):
 
--   **Framework:** [Next.js 14+](https://nextjs.org/) (App Router)
--   **Language:** TypeScript
--   **Database & Auth:** [Supabase](https://supabase.com/)
--   **Styling:** Tailwind CSS & Shadcn/UI
--   **State Management:** Zustand & TanStack Query (React Query)
--   **Git Operations:** Node.js Child Processes (`git clone --depth 1`)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/git/external?repository-url=YOUR_REPO_URL)
 
----
+## Included
+- Full source code (frontend + API routes + job runner)
+- Supabase SQL schema in `frontend/db/jobs_schema.sql`
+- Deploy guide in `frontend/docs/deploy.md`
 
-## 📂 Project Structure
+## Not Included
+- Hosted infrastructure or paid third-party accounts
+- GitHub tokens or Supabase credentials
 
-```text
-├── frontend/                 # Main Next.js Fullstack Application
-│   ├── app/                  # Next.js App Router (Pages and API Routes)
-│   ├── components/           # Reusable UI (Zinc or GitHub-inspired)
-│   ├── utils/                # Supabase helpers and Engine Processing Logic
-│   └── public/               # Static assets and Exports
-├── implementation_plan.md    # Legacy Python development phases
-├── plan.md                   # Core research objectives and methodology
-├── stack.md                  # Legacy technology stack details
-└── README.md                 # This file
-```
-
----
-
-## 🚀 Getting Started
-
-### 1. Prerequisites
-- Node.js 18+
-- pnpm or npm
-- GitHub Personal Access Token (for API access)
-- [Supabase](https://supabase.com/) Project (for Database & Authentication)
-
-### 2. Setup
-
-First, navigate to the frontend directory:
+## Testing
 ```bash
 cd frontend
-pnpm install  # or npm install
+npm run test
 ```
 
-### 3. Configuration
+## Roadmap (Short)
+- PARQUET export support
+- Background job queueing
+- S3 dataset export
 
-Create a `.env.local` file in the `frontend` directory based on `.env.example`:
+## License
+MIT. See `LICENSE`.
 
-```env
-NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
-SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role
-GITHUB_TOKEN=your_github_token_here
-JOB_WORKSPACE_DIR=.job-workspace
-```
-
-### 4. Running the Dev Server
-
-Start the application:
-```bash
-npm run dev
-```
-
-The application will be available at [http://localhost:3000](http://localhost:3000).
-
----
-
-## 📄 License
-This project is licensed under the MIT License.
