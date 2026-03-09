@@ -52,3 +52,6 @@ backend/temp/
 *.jsonl
 *.parquet
 repo_data/
+deploy.md
+stack.md
+SELLING_CHANGES.md
