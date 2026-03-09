@@ -47,8 +47,8 @@ function buildPreview(format: string, repo: string, files: FileRow[]) {
       .join("\n");
   }
 
-  if (format === "PARQUET") {
-    return "PARQUET export is available from the download button. Inline preview is not rendered.";
+  if (format !== "TXT" && format !== "JSONL") {
+    return "Preview is available for TXT and JSONL exports only.";
   }
 
   return files

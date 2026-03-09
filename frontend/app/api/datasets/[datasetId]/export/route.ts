@@ -120,15 +120,6 @@ export async function GET(_request: Request, { params }: Params) {
   const format = readFormat(dataset.scrape_results);
   const base = sanitizeFilename(dataset.repo_full_name);
 
-  if (format === "PARQUET") {
-    return NextResponse.json(
-      {
-        error: "PARQUET export is not implemented yet. Use TXT or JSONL jobs for downloadable exports."
-      },
-      { status: 501 }
-    );
-  }
-
   if (format === "JSONL") {
     const body = buildJsonl(dataset.repo_full_name, files);
     return new Response(body, {
@@ -139,6 +130,10 @@ export async function GET(_request: Request, { params }: Params) {
         "Cache-Control": "no-store"
       }
     });
+  }
+
+  if (format !== "TXT") {
+    return NextResponse.json({ error: "Unsupported export format." }, { status: 400 });
   }
 
   const body = buildTxt(dataset.repo_full_name, files);
