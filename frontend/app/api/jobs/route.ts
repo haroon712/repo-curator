@@ -223,8 +223,8 @@ export async function POST(request: Request) {
   }
 
   const outputFormat = typeof body.output_format === "string" ? body.output_format.trim().toUpperCase() : "TXT";
-  if (!["TXT", "JSONL", "PARQUET"].includes(outputFormat)) {
-    fieldErrors.output_format = "output_format must be TXT, JSONL, or PARQUET.";
+  if (!["TXT", "JSONL"].includes(outputFormat)) {
+    fieldErrors.output_format = "output_format must be TXT or JSONL.";
   }
 
   let idempotencyKey: string | undefined;

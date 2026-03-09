@@ -69,7 +69,11 @@ export default function ScrapeForm() {
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setPreviewError(payload.error ?? "Preview failed.");
+        const retryAfter =
+          typeof payload.retry_after_sec === "number"
+            ? ` Retry after ${payload.retry_after_sec}s.`
+            : "";
+        setPreviewError(`${payload.error ?? "Preview failed."}${retryAfter}`);
         return;
       }
       setPreviewCount(payload.total_count ?? 0);
@@ -115,8 +119,12 @@ export default function ScrapeForm() {
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
+        const retryAfter =
+          typeof payload.retry_after_sec === "number"
+            ? ` Retry after ${payload.retry_after_sec}s.`
+            : "";
         const fieldErrors = payload.field_errors ? Object.values(payload.field_errors).join(" ") : null;
-        setError(fieldErrors || payload.error || "Failed to create job.");
+        setError((fieldErrors || payload.error || "Failed to create job.") + retryAfter);
         return;
       }
 
@@ -169,7 +177,6 @@ export default function ScrapeForm() {
             >
               <option>TXT</option>
               <option>JSONL</option>
-              <option>PARQUET</option>
             </select>
           </label>
         </div>

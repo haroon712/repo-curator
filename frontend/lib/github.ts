@@ -30,6 +30,52 @@ export class GitHubApiError extends Error {
   }
 }
 
+async function delay(ms: number) {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchWithRetry(
+  url: URL,
+  options: RequestInit,
+  attempts: number
+): Promise<Response> {
+  let lastError: unknown = undefined;
+
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const response = await fetch(url, options);
+
+      if (response.ok) {
+        return response;
+      }
+
+      const retryAfter = response.headers.get("retry-after");
+      const retryAfterMs = retryAfter ? Number.parseInt(retryAfter, 10) * 1000 : null;
+      const shouldRetry =
+        response.status === 429 ||
+        response.status === 502 ||
+        response.status === 503 ||
+        response.status === 504;
+
+      if (!shouldRetry || attempt === attempts) {
+        return response;
+      }
+
+      const backoffMs = retryAfterMs && Number.isFinite(retryAfterMs)
+        ? retryAfterMs
+        : 300 * attempt * attempt;
+      await delay(backoffMs);
+      continue;
+    } catch (error) {
+      lastError = error;
+      if (attempt === attempts) break;
+      await delay(300 * attempt * attempt);
+    }
+  }
+
+  throw lastError ?? new Error("GitHub request failed.");
+}
+
 function parseRateLimit(headers: Headers): GitHubRateLimit {
   const toNumber = (value: string | null) => {
     if (!value) return undefined;
@@ -71,7 +117,7 @@ export async function searchGitHubRepositories(options: {
     headers.Authorization = `Bearer ${options.token}`;
   }
 
-  const response = await fetch(url, { headers });
+  const response = await fetchWithRetry(url, { headers }, 3);
   const rateLimit = parseRateLimit(response.headers);
 
   if (!response.ok) {
