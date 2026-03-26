@@ -14,7 +14,7 @@ export default async function DashboardPanels({ userId }: DashboardPanelsProps) 
 
   return (
     <>
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
         {data.statsList.map((item, index) => (
           <StatCard
             key={item.label}
@@ -25,10 +25,14 @@ export default async function DashboardPanels({ userId }: DashboardPanelsProps) 
         ))}
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-[1fr_320px]">
+      <section className="grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_360px]">
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="section-title">Scraped URLs</h2>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="section-kicker">Repository results</p>
+              <h2 className="mt-3 section-title text-[1.35rem]">Recent repository activity</h2>
+              <p className="mt-2 text-sm muted">Track the latest repositories captured by your scrape jobs.</p>
+            </div>
             <input className="input-shell w-full max-w-sm text-sm" placeholder="Search table..." />
           </div>
           <RepoTable repos={data.recentRepos} />

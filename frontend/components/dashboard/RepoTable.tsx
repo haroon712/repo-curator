@@ -28,26 +28,35 @@ function statusColor(status: string) {
 
 export default function RepoTable({ repos }: { repos: Repo[] }) {
   return (
-    <div className="card card-lift table-shell overflow-hidden">
-      <div>
-        <table className="w-full table-fixed text-left text-sm">
+    <div className="card card-lift table-shell overflow-x-auto">
+      <div className="border-b px-5 py-4 text-sm muted">
+        Snapshot of the latest repositories processed by your active or recent jobs.
+      </div>
+      {repos.length === 0 ? (
+        <div className="px-5 py-8 text-sm muted">No repository activity yet. Launch a scrape job to populate this view.</div>
+      ) : null}
+      {repos.length > 0 ? (
+        <table className="min-w-full table-fixed text-left text-sm">
           <thead>
             <tr className="border-b">
-              <th className="px-4 py-3 font-medium">Repo URL</th>
-              <th className="px-4 py-3 font-medium">Dataset ID</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3 font-medium">Files</th>
-              <th className="px-4 py-3 font-medium">Format</th>
-              <th className="px-4 py-3 font-medium">Created At</th>
-              <th className="px-4 py-3 font-medium">Actions</th>
+              <th className="px-5 py-4 font-medium">Repository</th>
+              <th className="px-5 py-4 font-medium">Dataset ID</th>
+              <th className="px-5 py-4 font-medium">Status</th>
+              <th className="px-5 py-4 font-medium">Files</th>
+              <th className="px-5 py-4 font-medium">Format</th>
+              <th className="px-5 py-4 font-medium">Created At</th>
+              <th className="px-5 py-4 font-medium">Actions</th>
             </tr>
           </thead>
           <tbody>
             {repos.map((repo) => (
               <tr key={repo.datasetId} className="border-b last:border-b-0">
-                <td className="px-4 py-3 break-words">{repo.repoUrl}</td>
-                <td className="px-4 py-3 break-all">{repo.datasetId}</td>
-                <td className="px-4 py-3">
+                <td className="px-5 py-4 break-words">
+                  <div className="font-medium">{repo.repoUrl.replace("https://github.com/", "")}</div>
+                  <div className="mt-1 text-xs muted">{repo.repoUrl}</div>
+                </td>
+                <td className="px-5 py-4 font-mono text-xs break-all">{repo.datasetId}</td>
+                <td className="px-5 py-4">
                   <span
                     className="status-pill inline-block"
                     style={{ color: statusColor(repo.status), borderColor: statusColor(repo.status) }}
@@ -55,23 +64,24 @@ export default function RepoTable({ repos }: { repos: Repo[] }) {
                     {repo.status}
                   </span>
                 </td>
-                <td className="px-4 py-3">{repo.files}</td>
-                <td className="px-4 py-3">{repo.format}</td>
-                <td className="px-4 py-3 whitespace-nowrap">{repo.createdAt}</td>
-                <td className="px-4 py-3">
-                  <button
-                    type="button"
-                    className="rounded-lg border px-2 py-1 text-xs"
-                    style={{ background: "rgba(46,160,67,0.1)", borderColor: "rgba(46,160,67,0.35)", color: "#3fb950" }}
+                <td className="px-5 py-4">{repo.files}</td>
+                <td className="px-5 py-4">{repo.format}</td>
+                <td className="px-5 py-4 whitespace-nowrap">{repo.createdAt}</td>
+                <td className="px-5 py-4">
+                  <a
+                    href={repo.repoUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn btn-secondary !px-3 !py-2 text-xs"
                   >
-                    View
-                  </button>
+                    View Repo
+                  </a>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
+      ) : null}
     </div>
   );
 }
