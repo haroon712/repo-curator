@@ -85,6 +85,7 @@ export async function GET(request: Request) {
             id: item.id,
             full_name: item.full_name,
             html_url: item.html_url,
+            description: item.description ?? null,
             stars: item.stargazers_count,
             language: item.language,
             topics: item.topics ?? [],
