@@ -7,6 +7,18 @@ const authRoutes = new Set(["/login", "/signup"]);
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
+  const { pathname, search } = request.nextUrl;
+
+  const isProtectedRoute = protectedPrefixes.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+  const isAuthRoute = authRoutes.has(pathname);
+
+  // Performance Optimization: Bypass Supabase checks for public routes (like the landing page)
+  if (!isProtectedRoute && !isAuthRoute) {
+    return supabaseResponse;
+  }
+
   const { supabaseUrl, supabaseAnonKey } = getSupabaseEnv();
 
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
@@ -26,18 +38,13 @@ export async function updateSession(request: NextRequest) {
     data: { user }
   } = await supabase.auth.getUser();
 
-  const { pathname, search } = request.nextUrl;
-  const isProtectedRoute = protectedPrefixes.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-  );
-
   let finalResponse = supabaseResponse;
 
   if (isProtectedRoute && !user) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", `${pathname}${search}`);
     finalResponse = NextResponse.redirect(loginUrl);
-  } else if (user && authRoutes.has(pathname)) {
+  } else if (user && isAuthRoute) {
     finalResponse = NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
