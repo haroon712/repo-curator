@@ -2,6 +2,7 @@
 
 import { FormEvent, useMemo, useState } from "react";
 import Link from "next/link";
+import MagneticButton from "@/components/MagneticButton";
 
 type AuthMode = "login" | "signup";
 
@@ -110,7 +111,7 @@ export default function AuthForm({ mode, nextParam }: AuthFormProps) {
           <input
             required
             type="email"
-            className="input-shell mt-1 w-full text-sm"
+            className="input-shell mt-1 w-full text-sm focus:ring-2 focus:ring-blue-500/50"
             value={email}
             autoComplete="email"
             onChange={(event) => setEmail(event.target.value)}
@@ -124,7 +125,7 @@ export default function AuthForm({ mode, nextParam }: AuthFormProps) {
               required
               minLength={8}
               type={showPassword ? "text" : "password"}
-              className="input-shell w-full pr-24 text-sm"
+              className="input-shell w-full pr-24 text-sm focus:ring-2 focus:ring-blue-500/50"
               value={password}
               autoComplete={mode === "signup" ? "new-password" : "current-password"}
               onChange={(event) => setPassword(event.target.value)}
@@ -143,7 +144,7 @@ export default function AuthForm({ mode, nextParam }: AuthFormProps) {
         {error ? <p className="text-sm text-rose-300">{error}</p> : null}
         {message ? <p className="text-sm text-emerald-300">{message}</p> : null}
 
-        <button type="submit" className="btn btn-primary w-full justify-center" disabled={submitting}>
+        <MagneticButton type="submit" className="btn btn-primary w-full justify-center" disabled={submitting}>
           {submitting
             ? mode === "signup"
               ? "Creating account..."
@@ -151,7 +152,7 @@ export default function AuthForm({ mode, nextParam }: AuthFormProps) {
             : mode === "signup"
               ? "Create account"
               : "Sign in"}
-        </button>
+        </MagneticButton>
       </form>
 
       <div className="mt-5 text-sm">
