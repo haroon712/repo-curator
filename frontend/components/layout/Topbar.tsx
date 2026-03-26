@@ -3,6 +3,13 @@
 import { FormEvent, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import {
+  LoadingIcon,
+  LogoutIcon,
+  MenuIcon,
+  SearchIcon,
+  ThemeIcon
+} from "@/components/ui/icons";
 
 type TopbarProps = {
   onMenuOpen: () => void;
@@ -13,11 +20,12 @@ export default function Topbar({ onMenuOpen }: TopbarProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
 
-  function handleSearch(e: FormEvent) {
-    e.preventDefault();
+  function handleSearch(event: FormEvent) {
+    event.preventDefault();
     if (!searchQuery.trim()) return;
     router.push(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
   }
+
   function toggleTheme() {
     const root = document.documentElement;
     const theme = root.getAttribute("data-theme");
@@ -32,56 +40,70 @@ export default function Topbar({ onMenuOpen }: TopbarProps) {
 
   return (
     <header
-      className="sticky top-0 z-30 border-b"
+      className="sticky top-0 z-30 border-b backdrop-blur-xl"
       style={{
         background: "linear-gradient(180deg, var(--topbar-soft), var(--topbar))",
-        borderBottomColor: "var(--border-strong)"
+        borderBottomColor: "var(--border)"
       }}
     >
-      <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-3 px-4 md:px-8">
+      <div className="mx-auto flex min-h-20 max-w-[1360px] items-center gap-4 px-4 py-4 sm:px-6 lg:px-10">
         <button
           type="button"
           onClick={onMenuOpen}
-          className="rounded-lg border px-3 py-1 text-sm md:hidden"
+          className="btn btn-secondary !rounded-2xl !px-3 md:hidden"
           aria-label="Open navigation"
         >
-          Menu
+          <MenuIcon className="h-4 w-4" />
         </button>
 
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden min-w-0 items-center gap-3 md:flex">
           <div
-            className="flex h-8 w-8 items-center justify-center rounded-lg border text-xs font-semibold"
-            style={{ background: "var(--card-soft)" }}
+            className="flex h-11 w-11 items-center justify-center rounded-2xl border"
+            style={{
+              background: "linear-gradient(135deg, rgba(96, 165, 250, 0.18), rgba(37, 99, 235, 0.1))",
+              borderColor: "var(--border-strong)"
+            }}
           >
-            <Image src="/favicon.png" alt="RepoCurator" width={20} height={20} />
+            <Image src="/favicon.png" alt="RepoCurator" width={22} height={22} />
           </div>
-          <p className="text-sm muted">Research Dataset Engineering Dashboard</p>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold tracking-tight">RepoCurator Workspace</p>
+            <p className="text-sm muted">Operational search, scraping, and dataset review</p>
+          </div>
         </div>
 
-        <form className="hidden flex-1 px-4 lg:block" onSubmit={handleSearch}>
-          <input
-            className="input-shell w-full text-sm"
-            placeholder="Search jobs, datasets, repositories, files..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
+        <form className="hidden min-w-0 flex-1 lg:block" onSubmit={handleSearch}>
+          <div className="flex items-center gap-3 rounded-[1.15rem] border px-4 py-3" style={{ background: "color-mix(in srgb, var(--card-elevated) 78%, transparent)" }}>
+            <SearchIcon className="h-4 w-4 text-[var(--muted)]" />
+            <input
+              className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+              placeholder="Search jobs, datasets, repositories, files..."
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+            />
+            <button type="submit" className="btn btn-ghost !px-3 !py-2 text-xs">
+              Search
+            </button>
+          </div>
         </form>
 
-        <div className="flex items-center gap-2">
-          <button type="button" className="btn btn-soft" onClick={handleLogout} disabled={loggingOut}>
-            {loggingOut ? "Logging out..." : "Log out"}
+        <div className="ml-auto flex items-center gap-2">
+          <button type="button" className="btn btn-secondary !rounded-2xl !px-3" onClick={toggleTheme}>
+            <ThemeIcon className="h-4 w-4" />
+            <span className="hidden sm:inline">Theme</span>
           </button>
           <button
             type="button"
-            className="btn"
-            style={{ borderColor: "#2ea043", color: "#3fb950" }}
-            onClick={toggleTheme}
+            className="btn btn-secondary !rounded-2xl"
+            onClick={handleLogout}
+            disabled={loggingOut}
           >
-            Theme
+            {loggingOut ? <LoadingIcon className="h-4 w-4 animate-spin" /> : <LogoutIcon className="h-4 w-4" />}
+            <span>{loggingOut ? "Logging out..." : "Log out"}</span>
           </button>
           <div
-            className="hidden h-9 w-9 items-center justify-center rounded-full border text-xs font-semibold md:flex"
-            style={{ background: "var(--card-soft)" }}
+            className="hidden h-11 w-11 items-center justify-center rounded-full border text-sm font-semibold lg:flex"
+            style={{ background: "color-mix(in srgb, var(--card-elevated) 72%, transparent)" }}
           >
             HP
           </div>
