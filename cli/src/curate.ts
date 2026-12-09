@@ -2,7 +2,7 @@
 // git.ts, github.ts and shard-sink.ts implement the ports, and tests use in-memory ones.
 
 import {
-  MANIFEST_SCHEMA_VERSION, makeRecord, sumSkips, totalsOf,
+  MANIFEST_SCHEMA_VERSION, isProse, makeRecord, sumSkips, totalsOf,
   type DatasetRecord, type LicenseStatus, type Manifest, type OutputFormat, type OutputSummary,
   type PlanDescription, type RepoResult, type SkipEntry, type ToolInfo,
 } from "./dataset.ts";
@@ -242,7 +242,7 @@ async function classify(
 
   // Non-null: unreadable, binary and invalid-utf8 are not switchable, so one of them hit otherwise.
   const text = measureText(bytes.text!);
-  const textual = firstHit(rules, "text", text);
+  const textual = firstHit(rules, "text", { ...text, prose: isProse(entry.path) });
   if (textual !== null) return textual;
 
   const sha256 = sha256Utf8(text.content);

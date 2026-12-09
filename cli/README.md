@@ -171,12 +171,14 @@ Each file gets exactly one outcome. Rules run by stage, cheapest first, and in t
 | text | `empty` | yes | | empty or whitespace-only file |
 | text | `secret` | yes | | likely credential; the whole file is dropped and only the detector id is recorded |
 | text | `generated-marker` | yes | | generated code, by a header marker such as @generated or DO NOT EDIT |
-| text | `max-line-length` | yes | `--max-line-length 1000` | a very long line suggests minified code or embedded data |
-| text | `avg-line-length` | yes | `--max-avg-line-length 100` | long average lines suggest data or machine output rather than code |
+| text | `max-line-length` | yes | `--max-line-length 1000` | a very long line suggests minified code or embedded data; prose files are exempt |
+| text | `avg-line-length` | yes | `--max-avg-line-length 100` | long average lines suggest data or machine output rather than code; prose files are exempt |
 | text | `min-alnum-share` | yes | `--min-alnum-share 0.25` | few letters or digits suggests encoded blobs, ASCII art, or tables |
 | corpus | `duplicate` | yes | | exact duplicate of normalized content already kept earlier in this run |
 
 The `secret` detectors are `aws-access-key-id`, `github-token`, `private-key-block`, `slack-token`, and `generic-api-key`.
+
+Prose files are those whose language is `markdown`, `text`, `restructuredtext` or `asciidoc`. That includes `LICENSE`, `COPYING`, `NOTICE`, `AUTHORS` and extensionless `README` files. Docs and licenses often keep each paragraph on one line, so the two line-length rules skip them. The other rules still apply.
 
 The five rules you cannot disable protect the dataset itself. `max-file-bytes` keeps memory bounded by one file. `unreadable`, `binary`, and `invalid-utf8` guarantee that `content` is real UTF-8 text. `not-regular-file` means symlinks are never followed. You can still tune `--max-file-bytes`.
 

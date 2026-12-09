@@ -34,6 +34,11 @@ export interface BytesFacts extends ByteInspection {
   readonly readError: string | null;
 }
 
+export interface TextStageFacts extends TextFacts {
+  /** Markdown, plain text and similar, where unwrapped paragraphs are normal. */
+  readonly prose: boolean;
+}
+
 export interface CorpusFacts {
   readonly sha256: Sha256Hex;
   /** The record that already kept this content in this run, if any. */
@@ -44,7 +49,7 @@ export interface FactsByStage {
   readonly dir: DirFacts;
   readonly entry: EntryFacts;
   readonly bytes: BytesFacts;
-  readonly text: TextFacts;
+  readonly text: TextStageFacts;
   readonly corpus: CorpusFacts;
 }
 
@@ -196,12 +201,12 @@ export const RULES = [
     reason: "generated code, by a header marker such as @generated or DO NOT EDIT" }),
   defineRule({ id: "max-line-length", stage: "text", switchable: true,
     params: { maxLineLength: { kind: "int", default: 1000, min: 1, describe: "longest allowed line, in code points" } },
-    test: (f, p) => (f.maxLineLength > p.maxLineLength ? HIT : null),
-    reason: "a very long line suggests minified code or embedded data" }),
+    test: (f, p) => (!f.prose && f.maxLineLength > p.maxLineLength ? HIT : null),
+    reason: "a very long line suggests minified code or embedded data; prose files are exempt" }),
   defineRule({ id: "avg-line-length", stage: "text", switchable: true,
     params: { maxAvgLineLength: { kind: "int", default: 100, min: 1, describe: "largest allowed mean line length" } },
-    test: (f, p) => (f.avgLineLength > p.maxAvgLineLength ? HIT : null),
-    reason: "long average lines suggest data or machine output rather than code" }),
+    test: (f, p) => (!f.prose && f.avgLineLength > p.maxAvgLineLength ? HIT : null),
+    reason: "long average lines suggest data or machine output rather than code; prose files are exempt" }),
   defineRule({ id: "min-alnum-share", stage: "text", switchable: true,
     params: { minAlnumShare: { kind: "ratio", default: 0.25, describe: "smallest allowed share of letters and digits" } },
     test: (f, p) => (f.alnumShare < p.minAlnumShare ? HIT : null),

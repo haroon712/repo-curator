@@ -84,10 +84,10 @@ test("each secret detector fires, and the hit records the detector id, never the
     "generic-api-key": `api_key = "${"k".repeat(24)}"`,
   };
   for (const [id, sample] of Object.entries(samples)) {
-    const verdict = firstHit(rules, "text", measureText(`const config = 1;\n${sample}\n`));
+    const verdict = firstHit(rules, "text", { ...measureText(`const config = 1;\n${sample}\n`), prose: false });
     assert.deepEqual(verdict, { ruleId: "secret", hit: { detail: id } });
   }
-  assert.equal(firstHit(rules, "text", measureText("export const apiKey = process.env.API_KEY;\n")), null);
+  assert.equal(firstHit(rules, "text", { ...measureText("export const apiKey = process.env.API_KEY;\n"), prose: false }), null);
 });
 
 test("repo refs come from arguments and batch lines, with @ref and comments", async () => {

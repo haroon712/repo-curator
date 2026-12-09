@@ -22,6 +22,7 @@ interface Case {
 const JS = "export function add(a, b) {\n  return a + b;\n}\n";
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 export const AWS_EXAMPLE_KEY = ["AKIA", "IOSFODNN7EXAMPLE"].join("");
+const PARAGRAPH = "Prose files often keep a whole paragraph on one unwrapped line, which is normal for licenses and docs. ";
 
 export const CASES: { readonly [path: string]: Case } = {
   "package-lock.json": { file: '{ "lockfileVersion": 3 }\n', expect: "lockfile" },
@@ -57,10 +58,12 @@ export const CASES: { readonly [path: string]: Case } = {
   "art.txt": { file: `${"=-".repeat(20)}\n`.repeat(10), expect: "min-alnum-share" },
   "src/crlf.ts": { file: "export const crlf = 1;\r\nexport const two = 2;\r\n", expect: "kept" },
   "bin/cli.js": { file: "#!/usr/bin/env node\nimport './index.js';\n", expect: "kept" },
+  "license": { file: `${PARAGRAPH.repeat(2)}\n\n${PARAGRAPH.repeat(2)}\n`, expect: "kept" },
+  "docs/guide.md": { file: `# Guide\n\n${PARAGRAPH.repeat(12)}\n`, expect: "kept" },
 };
 
 /** Kept paths in dataset order: code point order, so "src/Z.ts" precedes "src/a.js". */
-export const EXPECTED_ORDER = ["bin/cli.js", "bom.txt", "src/Z.ts", "src/a.js", "src/crlf.ts"];
+export const EXPECTED_ORDER = ["bin/cli.js", "bom.txt", "docs/guide.md", "license", "src/Z.ts", "src/a.js", "src/crlf.ts"];
 
 export function filesOf(cases: { readonly [path: string]: Case }, options: { gitOnly?: boolean } = {}): FixtureFiles {
   return Object.fromEntries(Object.entries(cases).filter(([, c]) => !(options.gitOnly && c.memoryOnly)).map(([p, c]) => [p, c.file]));

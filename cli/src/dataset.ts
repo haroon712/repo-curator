@@ -102,6 +102,14 @@ function inferLanguage(path: RelPath): string | null {
   return BY_FILE_NAME.get(name) ?? (dot > 0 ? BY_EXTENSION.get(name.slice(dot)) : undefined) ?? null;
 }
 
+const PROSE_LANGUAGES: ReadonlySet<string> = new Set(["markdown", "text", "restructuredtext", "asciidoc"]);
+
+/** Prose often keeps a whole paragraph on one line, so the line-length rules skip it. */
+export function isProse(path: RelPath): boolean {
+  const language = inferLanguage(path);
+  return language !== null && PROSE_LANGUAGES.has(language);
+}
+
 export interface ToolInfo {
   readonly name: "repocurator";
   /** Read from package.json at startup. */
