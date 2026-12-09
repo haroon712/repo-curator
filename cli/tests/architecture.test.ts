@@ -9,7 +9,7 @@ const PURE = ["curate.ts", "dataset.ts", "preview-sink.ts", "rules.ts", "text.ts
 /** Implement the ports. */
 const ADAPTERS = ["git.ts", "github.ts", "shard-sink.ts"];
 /** Parse argv, wire adapters into the pipeline, print. */
-const SHELL = ["main.ts", "scrape.ts"];
+const SHELL = ["main.ts", "scrape.ts", "ui-page.ts"];
 
 const SRC = new URL("../src/", import.meta.url);
 const source = (file: string): string => readFileSync(new URL(file, SRC), "utf8");
