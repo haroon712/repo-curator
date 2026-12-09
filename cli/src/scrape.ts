@@ -5,7 +5,7 @@ import { Option, type Command } from "commander";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { runCuration, type ProgressEvent, type RepoSource, type RunPlan } from "./curate.ts";
-import { MANIFEST_FILE, OUTPUT_FORMATS, type Manifest, type ToolInfo } from "./dataset.ts";
+import { MANIFEST_FILE, OUTPUT_FORMATS, type Manifest, type OutputFormat, type ToolInfo } from "./dataset.ts";
 import type { Git } from "./git.ts";
 import type { GitHubClient } from "./github.ts";
 import { PARAM_FLAGS, SWITCHABLE_RULE_IDS, formatBytes, formatParam, parseBytes, resolveFilterConfig, type ParamKey } from "./rules.ts";
@@ -16,7 +16,12 @@ export const EXIT_OK = 0;
 export const EXIT_FAILED = 1;
 export const EXIT_USAGE = 2;
 
-const DEFAULT_SHARD_SIZE = "256MiB";
+/** Defaults shared by the `scrape` flags and the local UI's form. */
+export const SCRAPE_DEFAULTS = { output: "./dataset", format: "jsonl", shardSize: "256MiB" } as const satisfies {
+  readonly output: string;
+  readonly format: OutputFormat;
+  readonly shardSize: string;
+};
 const MAX_SHARD_BYTES = 16 * 1024 ** 3;
 
 /** Progress goes to stderr, so stdout stays free for machine-readable output. */
@@ -55,11 +60,11 @@ export function registerScrape(program: Command, deps: (options: { verbose: bool
     .command("scrape")
     .description("Curate GitHub repositories into a sharded JSONL dataset with a manifest and a skip ledger.")
     .argument("[repos...]", "owner/name or owner/name@ref (a branch or tag)")
-    .option("-o, --output <dir>", "dataset directory", "./dataset")
-    .addOption(new Option("-f, --format <format>", "record format").choices(OUTPUT_FORMATS).default("jsonl"))
+    .option("-o, --output <dir>", "dataset directory", SCRAPE_DEFAULTS.output)
+    .addOption(new Option("-f, --format <format>", "record format").choices(OUTPUT_FORMATS).default(SCRAPE_DEFAULTS.format))
     .option("--batch <file>", "file with one owner/name[@ref] per line; # starts a comment")
     .option("--license <spdx,...>", "admit only repos whose license is listed, e.g. mit,apache-2.0")
-    .option("--shard-size <bytes>", "largest shard file", DEFAULT_SHARD_SIZE)
+    .option("--shard-size <bytes>", "largest shard file", SCRAPE_DEFAULTS.shardSize)
     .option(
       "--disable <rule,...>",
       `switch rules off: ${SWITCHABLE_RULE_IDS.join(", ")}`,
@@ -91,11 +96,13 @@ export function registerScrape(program: Command, deps: (options: { verbose: bool
 /**
  * The CLI boundary. Reads the batch file, parses every repo ref (arguments first, then batch
  * lines), drops repeats case-insensitively, and parses every other flag. Returns every error.
+ * The local UI passes its repos text as `readBatch`, so it gets this same parser and errors.
  */
 export async function planFromFlags(
   repoArgs: readonly string[],
   flags: ScrapeFlags,
   warn: (message: string) => void = () => {},
+  readBatch: (file: string) => Promise<string> = (file) => fs.readFile(path.resolve(file), "utf8"),
 ): Promise<Result<RunPlan, string[]>> {
   const errors: string[] = [];
   const refs: RepoRef[] = [];
@@ -106,7 +113,7 @@ export async function planFromFlags(
   }
   if (flags.batch !== undefined) {
     try {
-      const batch = parseBatch(await fs.readFile(path.resolve(flags.batch), "utf8"), flags.batch);
+      const batch = parseBatch(await readBatch(flags.batch), flags.batch);
       refs.push(...batch.refs);
       errors.push(...batch.errors);
     } catch (error) {
@@ -202,7 +209,7 @@ export async function scrape(plan: RunPlan, outDir: string, deps: ScrapeDeps): P
   }
 }
 
-async function* githubSource(repos: readonly RepoRef[], deps: ScrapeDeps): RepoSource {
+export async function* githubSource(repos: readonly RepoRef[], deps: Pick<ScrapeDeps, "github" | "git">): RepoSource {
   for (const requested of repos) {
     yield {
       requested,
