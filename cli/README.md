@@ -72,6 +72,10 @@ Prints the rule table. `--json` prints exactly the `filter` block that goes into
 
 Reports whether `GITHUB_TOKEN` is set and valid, and how many API requests are left. A token is optional. `repocurator` reads `GITHUB_TOKEN` from the environment or from a `.env` file in the current directory. See `.env.example`.
 
+### `repocurator ui [--port <n>] [--open]`
+
+Serves the local page described in [Local UI](#local-ui).
+
 ### Exit codes
 
 | Code | Meaning |
@@ -79,6 +83,26 @@ Reports whether `GITHUB_TOKEN` is set and valid, and how many API requests are l
 | 0 | Every repo is `ok` or `license_rejected`. |
 | 1 | At least one repo `failed` (the manifest is still written and says which), or the run stopped with an error and wrote no new manifest. |
 | 2 | Usage error. Nothing ran. |
+
+## Local UI
+
+`repocurator ui` serves a local page where you build a run, preview it, and then scrape it.
+
+```sh
+repocurator ui            # prints http://127.0.0.1:4173/?token=...
+repocurator ui --open     # also opens that URL in the default browser
+repocurator ui --port 0   # any free port
+```
+
+Paste repos in the batch-file format: one `owner/name`, `owner/name@ref` or GitHub URL per line, with `#` comments. The page has every `scrape` option, and it builds the rule list from the same table as `repocurator rules`. Errors appear next to the field they concern.
+
+- **Preview** runs the real pipeline with real GitHub metadata and real clones, and writes nothing. For each repo it shows the status, commit and license. It lists every kept file with its language, lines, size and first 2 KiB, and every skipped file grouped under the rule that dropped it.
+- **Scrape** writes the dataset exactly as `repocurator scrape` does, then lists the files it wrote.
+- **Cancel run** stops the active run, and the previous dataset is unchanged, as with Ctrl-C. A run that is waiting on GitHub or on a clone stops once that step returns.
+
+One run is active at a time. A relative dataset directory resolves against the directory where you started `repocurator ui`. `GITHUB_TOKEN` is read at startup, so restart the server after you change it. The page header says whether the token is missing or rejected.
+
+The server listens on 127.0.0.1 only, and the page loads nothing from the network. The printed URL carries a random token for this session. The page sends it with every API request, and a request without it gets 401. A request whose `Host` header is not `127.0.0.1` or `localhost` gets 403, and the server sends no CORS headers. Together these stop another website open in your browser from starting a scrape.
 
 ## Record schema
 
@@ -213,7 +237,7 @@ npm run build
 
 The tests run the TypeScript sources directly with Node's built-in type stripping, so they need Node 22.18 or later. They need `git` but no network. The end-to-end test builds a bare repo in a temp directory, clones it over `file://`, and uses a fake GitHub client.
 
-The source is ten files in `src/`. `types.ts`, `rules.ts`, `text.ts`, `dataset.ts`, and `curate.ts` never touch the filesystem, the network, or child processes. `tests/architecture.test.ts` fails if one of them starts to.
+The source is thirteen files in `src/`. `types.ts`, `rules.ts`, `text.ts`, `dataset.ts`, `curate.ts`, and `preview-sink.ts` never touch the filesystem, the network, or child processes. `tests/architecture.test.ts` fails if one of them starts to.
 
 ## License
 
