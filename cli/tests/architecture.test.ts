@@ -8,8 +8,8 @@ import { test } from "node:test";
 const PURE = ["curate.ts", "dataset.ts", "preview-sink.ts", "rules.ts", "text.ts", "types.ts"];
 /** Implement the ports. */
 const ADAPTERS = ["git.ts", "github.ts", "shard-sink.ts"];
-/** Parse argv, wire adapters into the pipeline, print. */
-const SHELL = ["main.ts", "scrape.ts", "ui-page.ts"];
+/** Parse argv or HTTP requests, wire adapters into the pipeline, print or serve the page. */
+const SHELL = ["main.ts", "scrape.ts", "ui-page.ts", "ui-server.ts"];
 
 const SRC = new URL("../src/", import.meta.url);
 const source = (file: string): string => readFileSync(new URL(file, SRC), "utf8");
