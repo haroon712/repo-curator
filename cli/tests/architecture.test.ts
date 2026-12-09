@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 /** No fs, network or child process: these run unchanged against in-memory ports. */
-const PURE = ["curate.ts", "dataset.ts", "rules.ts", "text.ts", "types.ts"];
+const PURE = ["curate.ts", "dataset.ts", "preview-sink.ts", "rules.ts", "text.ts", "types.ts"];
 /** Implement the ports. */
 const ADAPTERS = ["git.ts", "github.ts", "shard-sink.ts"];
 /** Parse argv, wire adapters into the pipeline, print. */
