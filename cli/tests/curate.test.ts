@@ -63,6 +63,17 @@ test("content is normalized and every record verifies against itself", async () 
   assert.equal(byPath.get("bom.txt")!.language, "text");
 });
 
+test("license and doc files without a code extension are labelled as prose languages", async () => {
+  const { sink, done } = run([{ slug: "acme/docs", files: {
+    "LICENSE": "MIT License\n", "COPYING": "GNU General Public License\n",
+    "docs/intro.rst": "Intro\n=====\n", "docs/guide.adoc": "= Guide\n",
+  } }]);
+  await done;
+  assert.deepEqual(Object.fromEntries(sink.records.map((r) => [r.path, r.language])), {
+    "COPYING": "text", "LICENSE": "text", "docs/guide.adoc": "asciidoc", "docs/intro.rst": "restructuredtext",
+  });
+});
+
 test("the skip ledger names a credential's detector and never its value", async () => {
   const { sink, done } = run(DEFECTS);
   const manifest = await done;

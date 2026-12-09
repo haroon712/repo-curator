@@ -85,7 +85,7 @@ const BY_EXTENSION: ReadonlyMap<string, string> = new Map(Object.entries({
   ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".jsx": "javascript",
   ".json": "json", ".kt": "kotlin", ".kts": "kotlin", ".lua": "lua", ".m": "objective-c",
   ".md": "markdown", ".php": "php", ".pl": "perl", ".proto": "protobuf", ".ps1": "powershell",
-  ".py": "python", ".r": "r", ".rb": "ruby", ".rs": "rust", ".scala": "scala",
+  ".py": "python", ".r": "r", ".rb": "ruby", ".rs": "rust", ".rst": "restructuredtext", ".adoc": "asciidoc", ".scala": "scala",
   ".sh": "shell", ".bash": "shell", ".sql": "sql", ".svelte": "svelte", ".swift": "swift", ".toml": "toml",
   ".ts": "typescript", ".tsx": "typescript", ".mts": "typescript", ".cts": "typescript",
   ".txt": "text", ".vue": "vue", ".xml": "xml", ".yaml": "yaml", ".yml": "yaml", ".zig": "zig",
@@ -93,6 +93,7 @@ const BY_EXTENSION: ReadonlyMap<string, string> = new Map(Object.entries({
 
 const BY_FILE_NAME: ReadonlyMap<string, string> = new Map(Object.entries({
   dockerfile: "dockerfile", makefile: "makefile", gemfile: "ruby", rakefile: "ruby", "cmakelists.txt": "cmake",
+  license: "text", licence: "text", copying: "text", notice: "text", authors: "text", readme: "text",
 }));
 
 function inferLanguage(path: RelPath): string | null {
