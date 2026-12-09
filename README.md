@@ -1,69 +1,21 @@
 # RepoCurator
 
-RepoCurator is a research-grade GitHub scraper and dataset curator designed to find, clone, and process repositories into high-quality datasets for LLM training and software research.
+RepoCurator is a command-line tool that turns public GitHub repositories into datasets you can publish. Every record carries its repo, commit, path, and license. Named rules drop junk such as lockfiles, vendored code, binaries, and credentials. Every run writes a manifest and a ledger of what it kept and why.
 
-The project uses a unified Next.js and TypeScript architecture to provide a high-performance control panel and processing engine in a single codebase.
-
-## Features
-- Deep search via GitHub API
-- Efficient shallow cloning (`--depth 1`)
-- Smart cleaning (filters noisy folders and binary content)
-- Structured output (TXT and JSONL)
-- Modern dashboard for jobs, logs, and datasets
-
-## Technology Stack
-- Next.js 14 (App Router)
-- TypeScript
-- Supabase (Auth + Postgres)
-- Tailwind + Shadcn/UI
-- GitHub API integration
+The CLI lives in [`cli/`](cli/). Its [README](cli/README.md) documents every command, the record schema, the manifest, and the rule table.
 
 ## Quickstart
-1. Prerequisites:
-   - Node.js 18+
-   - pnpm or npm
-   - GitHub token
-   - Supabase project
-2. Install:
-   ```bash
-   cd frontend
-   pnpm install  # or npm install
-   ```
-3. Configure environment:
-   - Copy `frontend/.env.example` to `frontend/.env.local` and fill values.
-4. Run:
-   ```bash
-   npm run dev
-   ```
-5. Open http://localhost:3000
 
-## Deploy
-See `frontend/docs/deploy.md`.
+You need Node.js 22 or later and `git`.
 
-Optional one-click deploy (replace with your repo URL):
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/git/external?repository-url=YOUR_REPO_URL)
-
-## Included
-- Full source code (frontend + API routes + job runner)
-- Supabase SQL schema in `frontend/db/jobs_schema.sql`
-- Deploy guide in `frontend/docs/deploy.md`
-
-## Not Included
-- Hosted infrastructure or paid third-party accounts
-- GitHub tokens or Supabase credentials
-
-## Testing
-```bash
-cd frontend
-npm run test
+```sh
+cd cli
+npm install
+npm run build
+node dist/main.js scrape sindresorhus/slugify -o dataset
+node dist/main.js rules
 ```
 
-## Roadmap (Short)
-- PARQUET export support
-- Background job queueing
-- S3 dataset export
-
 ## License
-MIT. See `LICENSE`.
 
+MIT. See [`LICENSE`](LICENSE).

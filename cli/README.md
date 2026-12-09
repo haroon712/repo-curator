@@ -1,0 +1,220 @@
+# repocurator
+
+`repocurator` turns public GitHub repositories into a dataset you can publish without cleaning it by hand. Every record carries the repo, commit, path, and SPDX license it came from. Named rules drop lockfiles, vendored code, build output, binaries, minified bundles, credentials, and exact duplicates. Every run writes a `manifest.json` that accounts for every file in every repo, plus a skip ledger that says why each dropped file was dropped.
+
+## Requirements
+
+- Node.js 22 or later
+- `git` on your `PATH`
+
+## Quickstart
+
+```sh
+cd cli
+npm install
+npm run build
+node dist/main.js scrape sindresorhus/slugify -o dataset
+```
+
+The run prints progress to stderr and leaves this in `dataset/`:
+
+```text
+manifest.json
+data-00000-16dd8c255176592b.jsonl
+skipped-9ab72ede6c7d6593.jsonl
+```
+
+To put `repocurator` on your `PATH`, run `npm link` in `cli/`.
+
+## Commands
+
+### `repocurator scrape [repos...]`
+
+Curates each repo into one dataset directory. A repo is `owner/name`, `owner/name@ref` for a branch or tag, or the same behind `https://github.com/`.
+
+```sh
+repocurator scrape sindresorhus/slugify
+repocurator scrape expressjs/express@4.x tj/commander.js -o dataset
+repocurator scrape --batch repos.txt --license mit,apache-2.0 -o dataset
+repocurator scrape --batch repos.txt --disable config-dotfile,avg-line-length --max-file-bytes 2MiB
+```
+
+A batch file holds one repo per line. `#` starts a comment, and blank lines are ignored. Arguments and batch lines combine, arguments first. A repo listed twice is curated once.
+
+```text
+# repos.txt
+sindresorhus/slugify
+expressjs/express@4.x   # pinned to a branch
+tj/commander.js@v12.1.0 # pinned to a tag
+```
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-o, --output <dir>` | `./dataset` | Dataset directory. |
+| `-f, --format <format>` | `jsonl` | `jsonl` or `txt`. |
+| `--batch <file>` | | File with one repo per line. |
+| `--license <spdx,...>` | | Admit only repos whose license is in this list, compared case-insensitively. |
+| `--shard-size <bytes>` | `256MiB` | Largest shard file. |
+| `--disable <rule,...>` | | Switch rules off. Repeatable. |
+| `-v, --verbose` | off | Log every skipped entry and git's stderr. |
+| `--max-file-bytes <bytes>` | `1MiB` | Threshold of the `max-file-bytes` rule. |
+| `--max-line-length <int>` | `1000` | Threshold of the `max-line-length` rule. |
+| `--max-avg-line-length <int>` | `100` | Threshold of the `avg-line-length` rule. |
+| `--min-alnum-share <ratio>` | `0.25` | Threshold of the `min-alnum-share` rule. |
+
+Sizes accept a plain byte count or a `KiB`, `MiB`, `GiB`, `KB`, `MB`, or `GB` suffix.
+
+### `repocurator rules [--json]`
+
+Prints the rule table. `--json` prints exactly the `filter` block that goes into the manifest.
+
+### `repocurator auth`
+
+Reports whether `GITHUB_TOKEN` is set and valid, and how many API requests are left. A token is optional. `repocurator` reads `GITHUB_TOKEN` from the environment or from a `.env` file in the current directory. See `.env.example`.
+
+### Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Every repo is `ok` or `license_rejected`. |
+| 1 | At least one repo `failed` (the manifest is still written and says which), or the run stopped with an error and wrote no new manifest. |
+| 2 | Usage error. Nothing ran. |
+
+## Record schema
+
+Each line of a `data-*.jsonl` shard is one kept file, with keys in this order.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `schema_version` | `1` | Record format version. |
+| `id` | string | First 32 hex characters of `sha256("github.com/{repo}@{commit_sha}:{path}")`. The same on every rerun and machine. |
+| `repo` | string | `owner/name` in GitHub's canonical casing. |
+| `commit_sha` | string | The commit that was read, from `git rev-parse`. |
+| `path` | string | Path inside the repo, with `/` separators. |
+| `language` | string or null | From the file extension or a well-known file name. Null when unknown. |
+| `license` | string or null | The repo's SPDX id from GitHub, such as `MIT`. Null when the repo has no license or GitHub could not classify it. |
+| `size_bytes` | number | UTF-8 byte length of `content`. |
+| `lines` | number | Line count of `content`. A trailing newline does not start a new line. |
+| `sha256` | string | sha256 of the UTF-8 bytes of `content`. |
+| `content` | string | The file text with a leading BOM removed and CRLF or lone CR turned into LF. |
+
+`sha256` and `size_bytes` describe `content` as written, so you can check any record against itself. Dedup compares the same normalized text, so two files that differ only in line endings count as duplicates.
+
+```json
+{"schema_version":1,"id":"7a3d7b838db52cd07767400dc60defc7","repo":"sindresorhus/slugify","commit_sha":"3b17b2e84b97624a683aafaa38184bf2746fab22","path":"index.js","language":"javascript","license":"MIT","size_bytes":5893,"lines":162,"sha256":"65f19dcf087db337e168a80aa4258be749a690ccb6ff96f961156531815b8d74","content":"import escapeStringRegexp from 'escape-string-regexp';\n..."}
+```
+
+With `--format txt`, shards hold `===== FILE: owner/name:path =====` blocks instead, with the same manifest and ledger. JSONL is the dataset. TXT is for reading.
+
+## Manifest and skip ledger
+
+`manifest.json` has these top-level keys.
+
+| Key | Contents |
+| --- | --- |
+| `schema_version` | Manifest format version, `1`. |
+| `tool` | `name` and `version`, read from `package.json`. |
+| `plan` | `format`, `shard_bytes`, and the sorted `license_allow` list or null. |
+| `filter` | Every rule in table order with `id`, `stage`, `enabled`, `switchable`, effective `params`, `details` where the rule has them, and `reason`. |
+| `repos` | One result per repo, in the order you listed them. |
+| `totals` | Repo counts by status, plus entries, records, record bytes, and skip counts summed over `ok` repos. |
+| `output` | `format`, `shards` (each with `file`, `records`, `bytes`, and `sha256`), the `skip_ledger` file name, and `dataset_digest`. |
+
+Each entry in `repos` has a `status`:
+
+- `ok` has `requested_ref`, `commit_sha`, `license`, `license_status`, `entries`, `kept`, `kept_bytes`, and `skipped`, which counts entries per rule. `kept` plus the sum of `skipped` always equals `entries`.
+- `license_rejected` has `requested_ref`, `license`, and `license_status`. The repo was never cloned.
+- `failed` has `requested_ref`, `stage` (`metadata` or `checkout`), and `error`.
+
+`license_status` is `spdx`, `none` (no license file), or `unrecognized` (GitHub reports `NOASSERTION`).
+
+The manifest has no timestamps. Two runs over the same commits with the same options write byte-identical directories, so `diff` between runs shows only real changes. Timing goes to stderr.
+
+The skip ledger, `skipped-<hash>.jsonl`, has one line per skipped entry:
+
+```json
+{"repo":"sindresorhus/slugify","path":".npmrc","rule":"config-dotfile"}
+{"repo":"acme/app","path":"config.js","rule":"secret","detail":"aws-access-key-id"}
+```
+
+`detail` is present only for some rules. It names the secret detector, the entry kind for `not-regular-file`, or the `id` of the earlier record a `duplicate` matched. It never contains a matched value.
+
+## Rules
+
+Each file gets exactly one outcome. Rules run by stage, cheapest first, and in table order within a stage. The first rule that hits is the file's only skip reason, so `.env` counts as `env-file`, not `config-dotfile`.
+
+- `dir` rules see each ancestor directory. A hit skips every file below it without reading it.
+- `entry` rules see the path, the entry kind, and the blob size from git, before any read.
+- `bytes` rules see the result of one read, which `max-file-bytes` bounds.
+- `text` rules see the decoded, normalized text.
+- `corpus` rules see the content hash and whether an earlier record in this run already kept it.
+
+| Stage | Rule | Can disable | Flag (default) | Reason |
+| --- | --- | --- | --- | --- |
+| dir | `vcs-dir` | yes | | version-control metadata directory |
+| dir | `dependency-dir` | yes | | installed dependencies or interpreter caches |
+| dir | `build-output-dir` | yes | | build or coverage output directory |
+| dir | `vendored-dir` | yes | | vendored third-party code, which carries its own provenance and license |
+| dir | `ide-dir` | yes | | editor or IDE workspace directory |
+| entry | `not-regular-file` | no | | symlink, submodule, or a path that is not valid UTF-8; never followed |
+| entry | `env-file` | yes | | environment file, likely to hold credentials |
+| entry | `lockfile` | yes | | package manager lockfile |
+| entry | `compiled-python` | yes | | compiled Python bytecode |
+| entry | `os-junk` | yes | | operating system metadata file |
+| entry | `config-dotfile` | yes | | tool or editor dotfile (.editorconfig, .npmrc, .gitattributes, ...) |
+| entry | `minified-name` | yes | | minified bundle or source map, by file name |
+| entry | `generated-name` | yes | | generated code, by file name (protobuf, dart codegen, designer files) |
+| entry | `max-file-bytes` | no | `--max-file-bytes 1MiB` | file larger than the size limit; this bound keeps memory at one file |
+| bytes | `unreadable` | no | | the blob could not be read |
+| bytes | `binary` | no | | binary content (a NUL byte, or mostly control bytes, in the first 8 KiB) |
+| bytes | `invalid-utf8` | no | | not valid UTF-8; skipped rather than silently corrupted with U+FFFD |
+| text | `empty` | yes | | empty or whitespace-only file |
+| text | `secret` | yes | | likely credential; the whole file is dropped and only the detector id is recorded |
+| text | `generated-marker` | yes | | generated code, by a header marker such as @generated or DO NOT EDIT |
+| text | `max-line-length` | yes | `--max-line-length 1000` | a very long line suggests minified code or embedded data; prose files are exempt |
+| text | `avg-line-length` | yes | `--max-avg-line-length 100` | long average lines suggest data or machine output rather than code; prose files are exempt |
+| text | `min-alnum-share` | yes | `--min-alnum-share 0.25` | few letters or digits suggests encoded blobs, ASCII art, or tables |
+| corpus | `duplicate` | yes | | exact duplicate of normalized content already kept earlier in this run |
+
+The `secret` detectors are `aws-access-key-id`, `github-token`, `private-key-block`, `slack-token`, and `generic-api-key`.
+
+Prose files are those whose language is `markdown`, `text`, `restructuredtext` or `asciidoc`. That includes `LICENSE`, `COPYING`, `NOTICE`, `AUTHORS` and extensionless `README` files. Docs and licenses often keep each paragraph on one line, so the two line-length rules skip them. The other rules still apply.
+
+The five rules you cannot disable protect the dataset itself. `max-file-bytes` keeps memory bounded by one file. `unreadable`, `binary`, and `invalid-utf8` guarantee that `content` is real UTF-8 text. `not-regular-file` means symlinks are never followed. You can still tune `--max-file-bytes`.
+
+`bin/` is deliberately not a build-output directory, because Node and Ruby packages keep hand-written entry scripts there. Files that are not valid UTF-8, such as Latin-1 text, are skipped and counted rather than guessed at.
+
+Run `repocurator rules` to print this table from the code. Each new rule in `src/rules.ts` gets its `--disable` choice, its flags, and its manifest entry automatically.
+
+## Licenses
+
+`repocurator` asks the GitHub API for each repo's license before it clones anything. `GET /repos/{owner}/{repo}` gives the license and the default branch. For `owner/name@ref`, it also calls `GET /repos/{owner}/{repo}/license?ref=<ref>`, so the recorded license is the one in the tree it reads. GitHub detects the license at the repo level, so every record from a repo carries that repo's license.
+
+- Without `--license`, every repo is admitted. Records from a repo with no license file get `license: null`, and the manifest says `license_status: "none"`. That code is all rights reserved by default, so pass `--license` if you plan to publish.
+- With `--license mit,apache-2.0`, only repos whose SPDX id is on the list are curated. Every other repo, including one with no license or an unrecognized one, is `license_rejected` and is never cloned.
+- If the metadata request fails, the repo is `failed` at stage `metadata`. It is never recorded with a null license, because "unknown" and "none" are different facts.
+
+Unauthenticated requests get 60 per hour, and each repo costs one request, or two with `@ref`. Once the limit runs out, the remaining repos fail fast with the reset time in their `error`. Set `GITHUB_TOKEN` for 5000 requests per hour. The token goes only in the `Authorization` header of API requests. Clones use public HTTPS URLs without it.
+
+## Reruns and crashes
+
+Shard names contain a hash of their bytes, and `manifest.json` is renamed into place last. A crash or Ctrl-C before that rename leaves the previous manifest and every file it lists intact. Files from the interrupted run are not listed in any manifest, and the next run deletes them. That cleanup touches only `data-*` and `skipped-*` names that match the tool's own pattern, so other files in the directory are safe. A lock file stops two runs from writing into one directory at once. A lock left by a process that no longer exists is taken over.
+
+`repocurator` reads each commit from git's object database (`git clone --no-checkout`, `git ls-tree`, `git cat-file --batch`) instead of a checked-out worktree. A Windows run therefore reads the same bytes as a Linux run, with no line-ending conversion, no symlinks turned into text files, and no checkout failures on names like `con.h`.
+
+## Development
+
+```sh
+npm install
+npm run typecheck
+npm test
+npm run build
+```
+
+The tests run the TypeScript sources directly with Node's built-in type stripping, so they need Node 22.18 or later. They need `git` but no network. The end-to-end test builds a bare repo in a temp directory, clones it over `file://`, and uses a fake GitHub client.
+
+The source is ten files in `src/`. `types.ts`, `rules.ts`, `text.ts`, `dataset.ts`, and `curate.ts` never touch the filesystem, the network, or child processes. `tests/architecture.test.ts` fails if one of them starts to.
+
+## License
+
+MIT. See `LICENSE`.
