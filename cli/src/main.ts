@@ -8,6 +8,7 @@ import { createGit } from "./git.ts";
 import { createGitHubClient, type GitHubClient } from "./github.ts";
 import { PARAM_FLAGS, defaultFilterConfig, describeFilter, formatParam, type FilterDescription } from "./rules.ts";
 import { EXIT_FAILED, EXIT_USAGE, registerScrape, stderrLog } from "./scrape.ts";
+import { registerUi } from "./ui-server.ts";
 
 function loadDotEnv(): void {
   try {
@@ -90,6 +91,7 @@ async function main(argv: readonly string[]): Promise<void> {
   });
   registerRules(program);
   registerAuth(program, github);
+  registerUi(program, () => ({ github: github(), git: createGit(), tool, log: stderrLog(false), cwd: process.cwd() }));
 
   try {
     await program.parseAsync([...argv]);

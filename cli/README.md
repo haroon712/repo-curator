@@ -1,6 +1,6 @@
 # repocurator
 
-`repocurator` turns public GitHub repositories into a dataset you can publish without cleaning it by hand. Every record carries the repo, commit, path, and SPDX license it came from. Named rules drop lockfiles, vendored code, build output, binaries, minified bundles, credentials, and exact duplicates. Every run writes a `manifest.json` that accounts for every file in every repo, plus a skip ledger that says why each dropped file was dropped.
+`repocurator` turns public GitHub repositories into a dataset you can publish without cleaning it by hand. Every record carries the repo, commit, path, and SPDX license it came from. Named rules drop lockfiles, vendored code, build output, binaries, minified bundles, credentials, data files, embedded blobs, and exact and near duplicates. Every run writes a `manifest.json` that accounts for every file in every repo, plus a skip ledger that says why each dropped file was dropped.
 
 ## Requirements
 
@@ -61,6 +61,11 @@ tj/commander.js@v12.1.0 # pinned to a tag
 | `--max-line-length <int>` | `1000` | Threshold of the `max-line-length` rule. |
 | `--max-avg-line-length <int>` | `100` | Threshold of the `avg-line-length` rule. |
 | `--min-alnum-share <ratio>` | `0.25` | Threshold of the `min-alnum-share` rule. |
+| `--max-data-file-bytes <bytes>` | `32KiB` | Threshold of the `data-file` rule for JSON, XML, YAML and TOML. |
+| `--max-encoded-run <int>` | `256` | Threshold of the `encoded-blob` rule. |
+| `--max-repeated-line-share <ratio>` | `0.75` | Threshold of the `repeated-lines` rule. |
+| `--max-literal-line-share <ratio>` | `0.8` | Threshold of the `literal-lines` rule. |
+| `--near-duplicate-threshold <ratio>` | `0.85` | Threshold of the `near-duplicate` rule. |
 
 Sizes accept a plain byte count or a `KiB`, `MiB`, `GiB`, `KB`, `MB`, or `GB` suffix.
 
@@ -72,6 +77,10 @@ Prints the rule table. `--json` prints exactly the `filter` block that goes into
 
 Reports whether `GITHUB_TOKEN` is set and valid, and how many API requests are left. A token is optional. `repocurator` reads `GITHUB_TOKEN` from the environment or from a `.env` file in the current directory. See `.env.example`.
 
+### `repocurator ui [--port <n>] [--open]`
+
+Serves the local page described in [Local UI](#local-ui).
+
 ### Exit codes
 
 | Code | Meaning |
@@ -79,6 +88,26 @@ Reports whether `GITHUB_TOKEN` is set and valid, and how many API requests are l
 | 0 | Every repo is `ok` or `license_rejected`. |
 | 1 | At least one repo `failed` (the manifest is still written and says which), or the run stopped with an error and wrote no new manifest. |
 | 2 | Usage error. Nothing ran. |
+
+## Local UI
+
+`repocurator ui` serves a local page where you build a run, preview it, and then scrape it.
+
+```sh
+repocurator ui            # prints http://127.0.0.1:4173/?token=...
+repocurator ui --open     # also opens that URL in the default browser
+repocurator ui --port 0   # any free port
+```
+
+Paste repos in the batch-file format: one `owner/name`, `owner/name@ref` or GitHub URL per line, with `#` comments. The page has every `scrape` option, and it builds the rule list from the same table as `repocurator rules`. Errors appear next to the field they concern.
+
+- **Preview** runs the real pipeline with real GitHub metadata and real clones, and writes nothing. For each repo it shows the status, commit and license. It lists every kept file with its language, lines, size and first 2 KiB, and every skipped file grouped under the rule that dropped it.
+- **Scrape** writes the dataset exactly as `repocurator scrape` does, then lists the files it wrote.
+- **Cancel run** stops the active run, and the previous dataset is unchanged, as with Ctrl-C. A run that is waiting on GitHub or on a clone stops once that step returns.
+
+One run is active at a time. A relative dataset directory resolves against the directory where you started `repocurator ui`. `GITHUB_TOKEN` is read at startup, so restart the server after you change it. The page header says whether the token is missing or rejected.
+
+The server listens on 127.0.0.1 only, and the page loads nothing from the network. The printed URL carries a random token for this session. The page sends it with every API request, and a request without it gets 401. A request whose `Host` header is not `127.0.0.1` or `localhost` gets 403, and the server sends no CORS headers. Together these stop another website open in your browser from starting a scrape.
 
 ## Record schema
 
@@ -137,7 +166,7 @@ The skip ledger, `skipped-<hash>.jsonl`, has one line per skipped entry:
 {"repo":"acme/app","path":"config.js","rule":"secret","detail":"aws-access-key-id"}
 ```
 
-`detail` is present only for some rules. It names the secret detector, the entry kind for `not-regular-file`, or the `id` of the earlier record a `duplicate` matched. It never contains a matched value.
+`detail` is present only for some rules. It names the secret detector, the entry kind for `not-regular-file`, the data-file kind (`data-format` or `large-structured`), or the `id` of the earlier record a `duplicate` or `near-duplicate` matched. It never contains a matched value.
 
 ## Rules
 
@@ -147,7 +176,7 @@ Each file gets exactly one outcome. Rules run by stage, cheapest first, and in t
 - `entry` rules see the path, the entry kind, and the blob size from git, before any read.
 - `bytes` rules see the result of one read, which `max-file-bytes` bounds.
 - `text` rules see the decoded, normalized text.
-- `corpus` rules see the content hash and whether an earlier record in this run already kept it.
+- `corpus` rules see the content hash, whether an earlier record in this run already kept it, and the most similar earlier record.
 
 | Stage | Rule | Can disable | Flag (default) | Reason |
 | --- | --- | --- | --- | --- |
@@ -156,6 +185,7 @@ Each file gets exactly one outcome. Rules run by stage, cheapest first, and in t
 | dir | `build-output-dir` | yes | | build or coverage output directory |
 | dir | `vendored-dir` | yes | | vendored third-party code, which carries its own provenance and license |
 | dir | `ide-dir` | yes | | editor or IDE workspace directory |
+| dir | `fixture-dir` | yes | | test fixtures, test data, or snapshot directory: inputs and recorded outputs, not code |
 | entry | `not-regular-file` | no | | symlink, submodule, or a path that is not valid UTF-8; never followed |
 | entry | `env-file` | yes | | environment file, likely to hold credentials |
 | entry | `lockfile` | yes | | package manager lockfile |
@@ -164,6 +194,7 @@ Each file gets exactly one outcome. Rules run by stage, cheapest first, and in t
 | entry | `config-dotfile` | yes | | tool or editor dotfile (.editorconfig, .npmrc, .gitattributes, ...) |
 | entry | `minified-name` | yes | | minified bundle or source map, by file name |
 | entry | `generated-name` | yes | | generated code, by file name (protobuf, dart codegen, designer files) |
+| entry | `data-file` | yes | `--max-data-file-bytes 32KiB` | data rather than code: a data format (CSV, SVG, notebook, snapshot), or JSON, XML, YAML or TOML over the size limit |
 | entry | `max-file-bytes` | no | `--max-file-bytes 1MiB` | file larger than the size limit; this bound keeps memory at one file |
 | bytes | `unreadable` | no | | the blob could not be read |
 | bytes | `binary` | no | | binary content (a NUL byte, or mostly control bytes, in the first 8 KiB) |
@@ -174,13 +205,27 @@ Each file gets exactly one outcome. Rules run by stage, cheapest first, and in t
 | text | `max-line-length` | yes | `--max-line-length 1000` | a very long line suggests minified code or embedded data; prose files are exempt |
 | text | `avg-line-length` | yes | `--max-avg-line-length 100` | long average lines suggest data or machine output rather than code; prose files are exempt |
 | text | `min-alnum-share` | yes | `--min-alnum-share 0.25` | few letters or digits suggests encoded blobs, ASCII art, or tables |
+| text | `encoded-blob` | yes | `--max-encoded-run 256` | an unbroken run of base64 or hex characters is an inlined image, font, or binary; prose files are not exempt |
+| text | `repeated-lines` | yes | `--max-repeated-line-share 0.75` | most lines repeat earlier ones: logs, tables, or machine-written sequences; files under 10 lines are exempt |
+| text | `literal-lines` | yes | `--max-literal-line-share 0.8` | most lines are only numbers, strings and commas: an embedded table or byte array in a code file; prose, JSON, YAML, TOML and XML are exempt |
 | corpus | `duplicate` | yes | | exact duplicate of normalized content already kept earlier in this run |
+| corpus | `near-duplicate` | yes | `--near-duplicate-threshold 0.85` | near-duplicate of a record kept earlier in this run, by MinHash over 5-token shingles; files under 20 tokens are only checked for exact duplicates |
 
 The `secret` detectors are `aws-access-key-id`, `github-token`, `private-key-block`, `slack-token`, and `generic-api-key`.
 
 Prose files are those whose language is `markdown`, `text`, `restructuredtext` or `asciidoc`. That includes `LICENSE`, `COPYING`, `NOTICE`, `AUTHORS` and extensionless `README` files. Docs and licenses often keep each paragraph on one line, so the two line-length rules skip them. The other rules still apply.
 
 The five rules you cannot disable protect the dataset itself. `max-file-bytes` keeps memory bounded by one file. `unreadable`, `binary`, and `invalid-utf8` guarantee that `content` is real UTF-8 text. `not-regular-file` means symlinks are never followed. You can still tune `--max-file-bytes`.
+
+`data-file` drops data formats such as `.csv`, `.svg`, `.ipynb` and `.snap` at any size. JSON, XML, YAML and TOML are kept while small, because `package.json`, `tsconfig.json` and CI workflows are code-adjacent config. Over `--max-data-file-bytes` they are usually fixtures, translations or API dumps.
+
+`repeated-lines` compares trimmed lines and ignores lines under 8 characters, so `}` and `end` never count as repeats. `literal-lines` counts a line as a literal when it holds only numbers, quoted strings and `, ; : ( ) [ ] { }`, such as `0x1f, 0x8b, 0x08,`. The defaults are high on purpose. Test files with repeated setup lines and hand-written lookup tables, such as an HTTP status code map, measure around 50% to 65% and are kept. Embedded byte arrays and machine-written logs measure above 85%.
+
+### Near-duplicates
+
+`near-duplicate` catches forks, vendored copies and files edited by a few lines, which exact hashing misses. Each kept file gets a MinHash signature of 128 hashes over its lowercased word tokens, taken five at a time. Whitespace, punctuation and case do not change the signature. An LSH index of 16 bands of 8 rows finds candidates without comparing every pair. A pair at similarity 0.85 becomes a candidate 99% of the time, and a pair at 0.75 about 81% of the time. Thresholds below about 0.75 therefore miss some pairs.
+
+Like `duplicate`, the index spans the run, so the first repo in batch order keeps the file and later copies point at its `id`. Similarity is measured on sets of shingles, so a file that repeats another file's text, even many times over, counts as its near-duplicate. The index holds about 0.6 KiB per kept record. A run with `--disable near-duplicate` computes no signatures.
 
 `bin/` is deliberately not a build-output directory, because Node and Ruby packages keep hand-written entry scripts there. Files that are not valid UTF-8, such as Latin-1 text, are skipped and counted rather than guessed at.
 
@@ -194,7 +239,20 @@ Run `repocurator rules` to print this table from the code. Each new rule in `src
 - With `--license mit,apache-2.0`, only repos whose SPDX id is on the list are curated. Every other repo, including one with no license or an unrecognized one, is `license_rejected` and is never cloned.
 - If the metadata request fails, the repo is `failed` at stage `metadata`. It is never recorded with a null license, because "unknown" and "none" are different facts.
 
+After each run, the summary prints a `warn` line for each kind of license worth checking among the repos that put files in the dataset: no license, a license GitHub could not identify, or a copyleft license such as GPL-3.0. Each line names the repos. The local UI shows the same warnings under the totals, with a button that limits the run to permissive licenses. The warnings never block a run or change its exit code.
+
 Unauthenticated requests get 60 per hour, and each repo costs one request, or two with `@ref`. Once the limit runs out, the remaining repos fail fast with the reset time in their `error`. Set `GITHUB_TOKEN` for 5000 requests per hour. The token goes only in the `Authorization` header of API requests. Clones use public HTTPS URLs without it.
+
+## Responsible use
+
+`repocurator` reads only public repositories, but public code is not automatically free to reuse. You are responsible for how you use what it collects. This section is practical guidance, not legal advice.
+
+- **Check the licenses.** Every record carries its repo's license as GitHub detected it. That detection works at the repo level and can be wrong, and a repo can contain files under other terms. Keep the license and attribution with any dataset you publish, and use `--license` to keep only repos whose terms allow your use.
+- **Unlicensed code is all rights reserved.** A repo with no license gives you no permission to redistribute it. The run summary and the local UI warn when one ends up in a dataset.
+- **Copyleft licenses carry conditions.** GPL, AGPL, LGPL, MPL and similar licenses attach conditions to redistribution. Whether those reach a dataset, or a model trained on one, is unsettled. The run summary and the UI flag these repos so you can decide.
+- **Personal data is not removed.** Code and comments can contain names, email addresses and other personal data. The `secret` rule drops files that look like they hold credentials, but no rule removes personal data. Review a dataset before you publish it if that matters for your use or jurisdiction.
+- **Follow GitHub's terms.** Respect GitHub's Terms of Service and Acceptable Use Policies, and stay within the API rate limits. Set `GITHUB_TOKEN` for a higher limit rather than working around it.
+- **Honor removal requests.** If you publish a dataset, give authors a way to ask for their code to be taken out, and act on it. The manifest records every repo and commit, so you can drop a repo from your list and re-run.
 
 ## Reruns and crashes
 
@@ -213,7 +271,7 @@ npm run build
 
 The tests run the TypeScript sources directly with Node's built-in type stripping, so they need Node 22.18 or later. They need `git` but no network. The end-to-end test builds a bare repo in a temp directory, clones it over `file://`, and uses a fake GitHub client.
 
-The source is ten files in `src/`. `types.ts`, `rules.ts`, `text.ts`, `dataset.ts`, and `curate.ts` never touch the filesystem, the network, or child processes. `tests/architecture.test.ts` fails if one of them starts to.
+The source is fourteen files in `src/`. `types.ts`, `rules.ts`, `text.ts`, `minhash.ts`, `dataset.ts`, `curate.ts`, and `preview-sink.ts` never touch the filesystem, the network, or child processes. `tests/architecture.test.ts` fails if one of them starts to.
 
 ## License
 

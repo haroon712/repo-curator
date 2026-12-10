@@ -37,12 +37,25 @@ export interface BytesFacts extends ByteInspection {
 export interface TextStageFacts extends TextFacts {
   /** Markdown, plain text and similar, where unwrapped paragraphs are normal. */
   readonly prose: boolean;
+  /** JSON, YAML, TOML and XML, where every line being a literal is normal. */
+  readonly structuredData: boolean;
+}
+
+/** The most similar record kept earlier in this run, by estimated Jaccard similarity. */
+export interface NearMatch {
+  readonly id: RecordId;
+  readonly similarity: number;
 }
 
 export interface CorpusFacts {
   readonly sha256: Sha256Hex;
   /** The record that already kept this content in this run, if any. */
   readonly firstSeen: RecordId | null;
+  /**
+   * Lazy, because the MinHash signature costs a pass over every token: a run with
+   * near-duplicate disabled never computes one. Null for files too short to fingerprint.
+   */
+  readonly nearest: () => NearMatch | null;
 }
 
 export interface FactsByStage {
@@ -110,6 +123,15 @@ const BUILD_OUTPUT_DIRS = names(
 );
 const VENDORED_DIRS = names("vendor", "third_party", "third-party", "thirdparty", "external", "extern");
 const IDE_DIRS = names(".idea", ".vscode", ".vs", ".fleet", ".settings");
+const FIXTURE_DIRS = names("fixtures", "__fixtures__", "testdata", "test_data", "test-data", "__snapshots__");
+/** Data by format at any size: tables, records, vector paths, test snapshots, notebook JSON. */
+const DATA_FORMAT_EXTS = names(
+  ".csv", ".tsv", ".ndjson", ".jsonl", ".geojson", ".topojson", ".svg", ".snap", ".ipynb", ".har", ".xlf", ".xliff",
+);
+/** Config when small, data dumps when large. */
+const STRUCTURED_EXTS = names(".json", ".xml", ".yaml", ".yml", ".toml", ".plist", ".resx", ".po");
+/** The share rules need enough lines for a share to mean something. */
+const MIN_LINES_FOR_SHARE = 10;
 const LOCKFILES = names(
   "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb", "bun.lock",
   "Cargo.lock", "poetry.lock", "Pipfile.lock", "uv.lock", "pdm.lock", "Gemfile.lock",
@@ -147,6 +169,8 @@ export const RULES = [
     reason: "vendored third-party code, which carries its own provenance and license" }),
   defineRule({ id: "ide-dir", stage: "dir", switchable: true, params: {}, test: inSet(IDE_DIRS),
     reason: "editor or IDE workspace directory" }),
+  defineRule({ id: "fixture-dir", stage: "dir", switchable: true, params: {}, test: inSet(FIXTURE_DIRS),
+    reason: "test fixtures, test data, or snapshot directory: inputs and recorded outputs, not code" }),
 
   defineRule({ id: "not-regular-file", stage: "entry", switchable: false, params: {},
     details: ["symlink", "submodule", "unrepresentable"],
@@ -171,6 +195,14 @@ export const RULES = [
   defineRule({ id: "generated-name", stage: "entry", switchable: true, params: {},
     test: (f) => (GENERATED_NAME.test(f.nameLower) ? HIT : null),
     reason: "generated code, by file name (protobuf, dart codegen, designer files)" }),
+  defineRule({ id: "data-file", stage: "entry", switchable: true,
+    params: { maxDataFileBytes: { kind: "bytes", default: 32 * 1024, max: 256 * 1024 * 1024, describe: "largest JSON, XML, YAML or TOML file kept" } },
+    details: ["data-format", "large-structured"],
+    test: (f, p) => {
+      if (DATA_FORMAT_EXTS.has(f.ext)) return { detail: "data-format" };
+      return STRUCTURED_EXTS.has(f.ext) && f.sizeBytes > p.maxDataFileBytes ? { detail: "large-structured" } : null;
+    },
+    reason: "data rather than code: a data format (CSV, SVG, notebook, snapshot), or JSON, XML, YAML or TOML over the size limit" }),
   defineRule({ id: "max-file-bytes", stage: "entry", switchable: false,
     params: { maxFileBytes: { kind: "bytes", default: 1024 * 1024, max: 256 * 1024 * 1024, describe: "largest file read into memory" } },
     test: (f, p) => (f.sizeBytes > p.maxFileBytes ? HIT : null),
@@ -211,10 +243,30 @@ export const RULES = [
     params: { minAlnumShare: { kind: "ratio", default: 0.25, describe: "smallest allowed share of letters and digits" } },
     test: (f, p) => (f.alnumShare < p.minAlnumShare ? HIT : null),
     reason: "few letters or digits suggests encoded blobs, ASCII art, or tables" }),
+  defineRule({ id: "encoded-blob", stage: "text", switchable: true,
+    params: { maxEncodedRun: { kind: "int", default: 256, min: 1, describe: "longest allowed run of base64-alphabet characters" } },
+    test: (f, p) => (f.longestEncodedRun > p.maxEncodedRun ? HIT : null),
+    reason: "an unbroken run of base64 or hex characters is an inlined image, font, or binary; prose files are not exempt" }),
+  defineRule({ id: "repeated-lines", stage: "text", switchable: true,
+    params: { maxRepeatedLineShare: { kind: "ratio", default: 0.75, describe: "largest allowed share of lines that repeat an earlier line" } },
+    test: (f, p) => (f.nonBlankLines >= MIN_LINES_FOR_SHARE && f.repeatedLineShare > p.maxRepeatedLineShare ? HIT : null),
+    reason: "most lines repeat earlier ones: logs, tables, or machine-written sequences; files under 10 lines are exempt" }),
+  defineRule({ id: "literal-lines", stage: "text", switchable: true,
+    params: { maxLiteralLineShare: { kind: "ratio", default: 0.8, describe: "largest allowed share of lines that are only literals" } },
+    test: (f, p) =>
+      !f.prose && !f.structuredData && f.nonBlankLines >= MIN_LINES_FOR_SHARE && f.literalLineShare > p.maxLiteralLineShare ? HIT : null,
+    reason: "most lines are only numbers, strings and commas: an embedded table or byte array in a code file; prose, JSON, YAML, TOML and XML are exempt" }),
 
   defineRule({ id: "duplicate", stage: "corpus", switchable: true, params: {},
     test: (f) => (f.firstSeen === null ? null : { detail: f.firstSeen }),
     reason: "exact duplicate of normalized content already kept earlier in this run" }),
+  defineRule({ id: "near-duplicate", stage: "corpus", switchable: true,
+    params: { nearDuplicateThreshold: { kind: "ratio", default: 0.85, describe: "estimated Jaccard similarity at which a file counts as a near-duplicate" } },
+    test: (f, p) => {
+      const match = f.nearest();
+      return match !== null && match.similarity >= p.nearDuplicateThreshold ? { detail: match.id } : null;
+    },
+    reason: "near-duplicate of a record kept earlier in this run, by MinHash over 5-token shingles; files under 20 tokens are only checked for exact duplicates" }),
 ] as const;
 
 type AnyRule = (typeof RULES)[number];

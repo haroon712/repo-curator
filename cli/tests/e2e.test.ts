@@ -2,23 +2,19 @@
 // GitHub is a fake client and git clones a local bare repo over file://.
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { after, before, test } from "node:test";
-import type { LicenseInfo } from "../src/curate.ts";
 import type { DatasetRecord, Manifest, SkipEntry } from "../src/dataset.ts";
 import { createGit } from "../src/git.ts";
-import type { GitHubClient } from "../src/github.ts";
 import { planFromFlags, scrape, type Log, type ScrapeFlags } from "../src/scrape.ts";
-import type { RepoSlug } from "../src/types.ts";
-import { CASES, EXPECTED_ORDER, MIT, TEST_TOOL, expectedOf, filesOf, materialize, type FixtureFiles } from "./fixture.ts";
+import { CASES, EXPECTED_ORDER, MIT, TEST_TOOL, expectedOf } from "./fixture.ts";
+import { bareFixtureRemote, fakeGitHub, type FixtureRemote } from "./git-remote.ts";
 
 let root = "";
-let fixture: { remoteBase: string; head: string; tagged: string };
+let fixture: FixtureRemote;
 
 before(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), "repocurator-e2e-"));
@@ -26,87 +22,26 @@ before(async () => {
 });
 after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
-/** Runs git isolated from the user's config, so the fixture is the same on every machine. */
-function git(args: readonly string[], env: Record<string, string>, input?: Uint8Array): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const child = spawn("git", args, {
-      env: { ...process.env, ...env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(root, "empty.gitconfig") },
-      windowsHide: true,
-    });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
-    child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
-    child.on("error", reject);
-    child.on("close", (code) => (code === 0 ? resolve(stdout.trim()) : reject(new Error(`git ${args.join(" ")}: ${stderr}`))));
-    child.stdin.end(input);
-  });
-}
-
-/**
- * One `git fast-import` stream per fixture: blobs, then a root commit on `ref`. Plumbing
- * only, so a symlink entry needs no Windows privilege and nothing is ever checked out.
- */
-function fastImportStream(ref: string, files: FixtureFiles, firstMark: number): Buffer[] {
-  const parts: Buffer[] = [];
-  const modes: string[] = [];
-  let mark = firstMark;
-  for (const [filePath, file] of Object.entries(files)) {
-    if (typeof file === "object" && "unreadable" in file) throw new Error(`${filePath} cannot live in a git tree`);
-    const isLink = typeof file === "object" && "symlinkTo" in file;
-    const bytes = isLink ? new TextEncoder().encode(file.symlinkTo) : materialize(file);
-    parts.push(Buffer.from(`blob\nmark :${mark}\ndata ${bytes.length}\n`), Buffer.from(bytes), Buffer.from("\n"));
-    modes.push(`M ${isLink ? "120000" : "100644"} :${mark} ${filePath}\n`);
-    mark++;
-  }
-  const who = "fixture <fixture@example.test> 1767225600 +0000";
-  parts.push(Buffer.from(`commit ${ref}\nauthor ${who}\ncommitter ${who}\ndata 7\nfixture\n${modes.join("")}\n`));
-  return parts;
-}
-
-/** `<root>/acme/defects.git` with `main` holding the defect cases and tag `v1` holding one file. */
-async function bareFixtureRemote(dir: string): Promise<{ remoteBase: string; head: string; tagged: string }> {
-  await fs.writeFile(path.join(dir, "empty.gitconfig"), "");
-  const gitDir = path.join(dir, "acme", "defects.git");
-  await git(["init", "--bare", "--quiet", "-b", "main", gitDir], {});
-  const stream = Buffer.concat([
-    ...fastImportStream("refs/heads/main", filesOf(CASES, { gitOnly: true }), 1),
-    ...fastImportStream("refs/tags/v1", { "README.md": "# v1\n" }, 1000),
-  ]);
-  await git(["fast-import", "--quiet"], { GIT_DIR: gitDir }, stream);
-  return {
-    remoteBase: `${pathToFileURL(dir).href}/`,
-    head: await git(["rev-parse", "refs/heads/main"], { GIT_DIR: gitDir }),
-    tagged: await git(["rev-parse", "refs/tags/v1"], { GIT_DIR: gitDir }),
-  };
-}
-
-function fakeGitHub(licenses: Record<string, LicenseInfo>): GitHubClient & { calls: string[] } {
-  const calls: string[] = [];
-  return {
-    authenticated: true,
-    calls,
-    async getRepo(slug: RepoSlug, ref: string | null) {
-      calls.push(ref === null ? slug : `${slug}@${ref}`);
-      const license = licenses[slug];
-      if (license === undefined) throw new Error("GitHub API: Not Found (HTTP 404)");
-      return { fullName: slug, defaultBranch: "main", license };
-    },
-    rateLimit: async () => null,
-    whoami: async () => ({ login: "fixture" }),
-  };
-}
-
 const silent: Log = { info: () => {}, verbose: () => {}, error: () => {} };
 const FLAGS: ScrapeFlags = { output: "unused", format: "jsonl", shardSize: "256KiB", disable: [], verbose: false };
 
-async function runScrape(repos: string[], outDir: string, github = fakeGitHub({ "acme/defects": MIT })) {
+async function runScrape(repos: string[], outDir: string, github = fakeGitHub({ "acme/defects": MIT }), log: Log = silent) {
   const plan = await planFromFlags(repos, FLAGS);
   assert.ok(plan.ok, plan.ok ? "" : plan.error.join("; "));
   const git = createGit({ remoteBase: fixture.remoteBase, tmpRoot: root });
-  const code = await scrape(plan.value, outDir, { github, git, log: silent, tool: TEST_TOOL });
+  const code = await scrape(plan.value, outDir, { github, git, log, tool: TEST_TOOL });
   return { code, github };
 }
+
+test("the run summary warns about an unlicensed repo without failing the run", async () => {
+  const lines: string[] = [];
+  const log: Log = { info: (scope, message) => lines.push(`${scope} ${message}`), verbose: () => {}, error: () => {} };
+  const { code } = await runScrape(["acme/defects"], path.join(root, "out-unlicensed"), fakeGitHub({ "acme/defects": { status: "none" } }), log);
+  assert.equal(code, 0, "a license warning never changes the exit code");
+  const warnings = lines.filter((line) => line.startsWith("warn "));
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0]!, /1 repo has no license, so the code is all rights reserved by default\..* acme\/defects\.$/);
+});
 
 async function readDataset(dir: string) {
   const manifest = JSON.parse(await fs.readFile(path.join(dir, "manifest.json"), "utf8")) as Manifest;

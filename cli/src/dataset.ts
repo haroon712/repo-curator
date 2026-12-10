@@ -110,6 +110,14 @@ export function isProse(path: RelPath): boolean {
   return language !== null && PROSE_LANGUAGES.has(language);
 }
 
+const STRUCTURED_DATA_LANGUAGES: ReadonlySet<string> = new Set(["json", "yaml", "toml", "xml"]);
+
+/** Config and data formats, where every line being a literal is the normal shape. */
+export function isStructuredData(path: RelPath): boolean {
+  const language = inferLanguage(path);
+  return language !== null && STRUCTURED_DATA_LANGUAGES.has(language);
+}
+
 export interface ToolInfo {
   readonly name: "repocurator";
   /** Read from package.json at startup. */
@@ -203,6 +211,52 @@ export function sumSkips(counts: readonly SkipCounts[]): SkipCounts {
     if (n > 0) total[id] = n;
   }
   return total;
+}
+
+/** A license worth a second look before publishing. Derived from the results, never stored. */
+export interface LicenseAdvisory {
+  readonly kind: "unlicensed" | "unrecognized" | "copyleft";
+  /** owner/name, with @ref when one was requested. */
+  readonly repos: readonly string[];
+  readonly message: string;
+}
+
+const COPYLEFT = /^(?:A|L)?GPL-|^MPL-|^EPL-|^EUPL-|^OSL-|^CC-BY-SA-/i;
+
+/** Only repos that put files in the dataset count. Rejected and failed repos contributed nothing. */
+export function licenseAdvisories(repos: readonly RepoResult[]): LicenseAdvisory[] {
+  const kept = repos.flatMap((r) => (r.status === "ok" && r.kept > 0 ? [r] : []));
+  const label = (r: (typeof kept)[number]) => (r.requested_ref === null ? r.repo : `${r.repo}@${r.requested_ref}`);
+  const count = (n: number) => (n === 1 ? "1 repo has" : `${n} repos have`);
+  const advisories: LicenseAdvisory[] = [];
+
+  const unlicensed = kept.filter((r) => r.license_status === "none");
+  if (unlicensed.length > 0) {
+    advisories.push({
+      kind: "unlicensed",
+      repos: unlicensed.map(label),
+      message: `${count(unlicensed.length)} no license, so the code is all rights reserved by default. ` +
+        "To keep only permissively licensed repos, pass --license mit,apache-2.0 (Allowed licenses in the UI).",
+    });
+  }
+  const unrecognized = kept.filter((r) => r.license_status === "unrecognized");
+  if (unrecognized.length > 0) {
+    advisories.push({
+      kind: "unrecognized",
+      repos: unrecognized.map(label),
+      message: `${count(unrecognized.length)} a license GitHub could not identify. Check those terms yourself before publishing.`,
+    });
+  }
+  const copyleft = kept.filter((r) => r.license !== null && COPYLEFT.test(r.license));
+  if (copyleft.length > 0) {
+    const ids = [...new Set(copyleft.map((r) => r.license))].join(", ");
+    advisories.push({
+      kind: "copyleft",
+      repos: copyleft.map(label),
+      message: `${count(copyleft.length)} a copyleft license (${ids}). Whether its terms carry over to a dataset or to a model trained on it is unsettled, so check before publishing.`,
+    });
+  }
+  return advisories;
 }
 
 export function totalsOf(repos: readonly RepoResult[]): Totals {
