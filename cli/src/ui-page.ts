@@ -11,6 +11,9 @@ const STYLE = String.raw`
   --hairline: #d4d4d4;
   --wash: #f2f2f2;
   --hatch: repeating-linear-gradient(135deg, var(--ink) 0 1.5px, var(--paper) 1.5px 6px);
+  --stripes: linear-gradient(135deg, var(--ink) 0 18%, transparent 18% 50%, var(--ink) 50% 68%, transparent 68%);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --rule-line: linear-gradient(var(--ink), var(--ink));
   --ui: Bahnschrift, "DIN Alternate", "DIN Next", "Roboto Condensed", "Arial Narrow", sans-serif;
   --code: Consolas, "Cascadia Mono", "SF Mono", Menlo, monospace;
 }
@@ -24,7 +27,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .muted { color: var(--graphite); }
 
 .masthead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 28px; padding: 22px 32px 18px; border-bottom: 3px solid var(--ink); }
-.masthead h1 { font-size: 38px; line-height: 1; font-weight: 700; font-stretch: 80%; letter-spacing: -0.01em; }
+.masthead h1 { font-size: clamp(28px, 3.2vw + 10px, 44px); line-height: 1; font-weight: 700; font-stretch: 80%; letter-spacing: -0.01em; }
 #version { color: var(--graphite); font-size: 15px; }
 .auth { flex: 1 1 320px; display: flex; justify-content: flex-end; gap: 10px; align-items: baseline; max-width: 100%; color: var(--graphite); font-size: 14px; text-align: right; }
 .auth strong { color: var(--ink); font-weight: 600; }
@@ -51,28 +54,44 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .errors:empty, .notes:empty { display: none; }
 
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.actions button { padding: 9px 20px; font-size: 15px; font-weight: 600; border: 2px solid var(--ink); border-radius: 0; cursor: pointer; }
+.actions button { position: relative; padding: 9px 20px; font-size: 15px; font-weight: 600; border: 2px solid var(--ink); border-radius: 0; cursor: pointer;
+  transition: transform 140ms var(--ease), box-shadow 140ms var(--ease), color 200ms var(--ease); }
 #preview { color: var(--paper); background: var(--ink); }
-#preview:hover:not(:disabled) { background: #2b2b2b; }
-#scrape { background: var(--paper); }
-#scrape:hover:not(:disabled) { background: var(--wash); }
+#preview:hover:not(:disabled) { transform: translate(-2px, -2px); box-shadow: 3px 3px 0 var(--graphite); }
+#preview:active:not(:disabled) { transform: none; box-shadow: 0 0 0 var(--graphite); transition-duration: 60ms; }
+.wipe { isolation: isolate; overflow: hidden; background: var(--paper); }
+.wipe::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--ink); transform: scaleX(0); transform-origin: left; transition: transform 260ms var(--ease); }
+.wipe:hover:not(:disabled), .wipe:focus-visible { color: var(--paper); }
+.wipe:hover:not(:disabled)::before, .wipe:focus-visible::before { transform: scaleX(1); }
+.wipe:active:not(:disabled) { transform: translateY(1px); }
 #cancel { padding: 9px 4px; background: none; border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
+#cancel:hover { text-decoration-thickness: 2px; }
 .actions button:disabled { color: var(--graphite); background: var(--wash); border-color: var(--hairline); cursor: not-allowed; }
+.actions button:disabled::before { display: none; }
 
 details.drawer { border-top: 1px solid var(--ink); }
 details.drawer > summary { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 0; cursor: pointer; list-style: none; font-weight: 600; }
 details.drawer > summary::-webkit-details-marker { display: none; }
-details.drawer > summary::after { content: "+"; font-size: 20px; line-height: 1; font-weight: 400; }
-details.drawer[open] > summary::after { content: "\2212"; }
+details.drawer > summary::after {
+  content: ""; flex: none; width: 13px; height: 13px; align-self: center;
+  background: var(--rule-line) center / 13px 2px no-repeat, var(--rule-line) center / 2px 13px no-repeat;
+  transition: background-size 260ms var(--ease), transform 260ms var(--ease);
+}
+details.drawer[open] > summary::after { background-size: 13px 2px, 2px 0; transform: rotate(180deg); }
+details.drawer > summary:hover::after { transform: rotate(90deg); }
+details.drawer[open] > summary:hover::after { transform: rotate(180deg); }
+details.drawer.closing > summary::after, details.drawer.closing > summary:hover::after { background-size: 13px 2px, 2px 13px; transform: none; }
 details.drawer > summary .state { flex: 1; overflow: hidden; color: var(--graphite); font-weight: 400; font-size: 13.5px; text-align: right; white-space: nowrap; text-overflow: ellipsis; }
-.drawer-body { display: grid; gap: 16px; padding: 4px 0 18px; }
+.drawer-body { display: grid; gap: 16px; padding: 4px 0 18px; overflow: hidden; }
 
 .stage h3 { margin: 6px 0 2px; font-size: 13.5px; font-weight: 600; color: var(--graphite); }
 .rules { margin: 0; padding: 0; list-style: none; counter-reset: rule; }
 .rule { counter-increment: rule; display: grid; grid-template-columns: 22px 18px minmax(0, 1fr); gap: 0 8px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--hairline); }
 .rule::before { content: counter(rule); color: var(--graphite); font-size: 12px; text-align: right; }
 .rule input[type="checkbox"] { width: 15px; height: 15px; margin: 0; transform: translateY(2px); accent-color: var(--ink); }
-.rule > label code { font-size: 13.5px; }
+.rule > label code { font-size: 13.5px; background: var(--rule-line) left 55% / 0 1.5px no-repeat; transition: background-size 280ms var(--ease), color 280ms var(--ease); }
+.rule.off > label code { color: var(--graphite); background-size: 100% 1.5px; }
+.rule > label { cursor: pointer; }
 .rule.locked > label code { color: var(--graphite); }
 .rule .reason, .rule .param, .rule .errors { grid-column: 3; }
 .rule .reason { color: var(--graphite); font-size: 13px; line-height: 1.4; }
@@ -85,16 +104,20 @@ details.drawer > summary .state { flex: 1; overflow: hidden; color: var(--graphi
 .empty { display: grid; gap: 18px; max-width: 64ch; padding-top: 8px; }
 #status .empty .lead { font-size: 26px; font-weight: 600; line-height: 1.25; font-stretch: 85%; }
 .sample { margin: 0; padding: 0; list-style: none; border-top: 2px solid var(--ink); }
-.sample li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--hairline); }
-.meter { height: 4px; background: var(--wash); }
-.meter span { display: block; height: 100%; background: var(--ink); transition: width 300ms ease; }
+.sample li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--hairline); animation: row-in 420ms var(--ease) both; animation-delay: calc(300ms + var(--i, 0) * 140ms); }
+.sample s { text-decoration: none; background: var(--rule-line) left 55% / 100% 1.5px no-repeat; animation: strike 480ms var(--ease) both; animation-delay: 900ms; }
+.meter { height: 6px; border: 1px solid var(--ink); background: var(--paper); }
+.meter.running { background-image: var(--stripes); background-size: 8px 8px; animation: crawl 700ms linear infinite; }
+.meter span { display: block; height: 100%; background: var(--ink); transition: width 400ms var(--ease); }
 .live { margin: 0; padding: 0; list-style: none; font-size: 14px; }
 .live li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--hairline); overflow-wrap: anywhere; }
 
 .totals { display: grid; gap: 12px; padding-bottom: 26px; }
 .totals .lead { font-size: 26px; font-weight: 600; line-height: 1.25; font-stretch: 85%; max-width: 40ch; }
 .sieve { display: grid; gap: 6px; margin: 0; }
-.sieve-bar { display: flex; height: 14px; border: 1.5px solid var(--ink); }
+.sieve-bar { position: relative; display: flex; height: 14px; border: 1.5px solid var(--ink); }
+.reveal .sieve-bar::after { content: ""; position: absolute; inset: 0; background: var(--paper); transform-origin: right; transition: transform 900ms var(--ease) 250ms; }
+.reveal.in .sieve-bar::after { transform: scaleX(0); }
 .totals .sieve-bar { height: 22px; }
 .seg { min-width: 2px; }
 .seg.kept { background: var(--ink); }
@@ -104,7 +127,12 @@ details.drawer > summary .state { flex: 1; overflow: hidden; color: var(--graphi
 .key.kept::before { background: var(--ink); }
 .key.cut::before { background: var(--hatch); }
 
-.repo, .written { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 22px 0 28px; border-top: 3px solid var(--ink); }
+.repo, .written { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 25px 0 28px; }
+.repo::before, .written::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--ink); transform-origin: left; }
+.reveal { opacity: 0; transform: translateY(18px); transition: opacity 560ms var(--ease) 120ms, transform 560ms var(--ease) 120ms; }
+.reveal.in { opacity: 1; transform: none; }
+.reveal::before { transform: scaleX(0); transition: transform 620ms var(--ease); }
+.reveal.in::before { transform: scaleX(1); }
 .repo-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
 .repo-head h3 { font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
 .repo-head h3 code { font-size: 17px; }
@@ -114,9 +142,10 @@ details.drawer > summary .state { flex: 1; overflow: hidden; color: var(--graphi
 .problem { padding: 10px 12px; border-left: 3px solid var(--ink); overflow-wrap: anywhere; }
 
 .filters { display: flex; flex-wrap: wrap; gap: 0; }
-.filters button { padding: 5px 12px; font-size: 13.5px; background: var(--paper); border: 1.5px solid var(--ink); border-radius: 0; cursor: pointer; }
+.filters button { position: relative; padding: 5px 12px; font-size: 13.5px; border: 1.5px solid var(--ink); border-radius: 0; cursor: pointer; transition: color 200ms var(--ease); }
 .filters button + button { margin-left: -1.5px; }
-.filters button[aria-pressed="true"] { color: var(--paper); background: var(--ink); }
+.filters button[aria-pressed="true"] { color: var(--paper); }
+.filters button[aria-pressed="true"]::before { transform: scaleX(1); }
 .cuts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: 13.5px; color: var(--graphite); }
 .cuts code { color: var(--ink); }
 
@@ -128,36 +157,72 @@ table.ledger { width: 100%; table-layout: fixed; border-collapse: collapse; font
 .ledger td { padding: 6px 10px 6px 0; vertical-align: baseline; border-bottom: 1px solid var(--hairline); }
 .ledger .num { text-align: right; white-space: nowrap; }
 .ledger td.lang { color: var(--graphite); white-space: nowrap; }
-.path { all: unset; overflow-wrap: anywhere; cursor: pointer; }
+.path { all: unset; overflow-wrap: anywhere; cursor: pointer; background: var(--rule-line) left 100% / 0 1px no-repeat; transition: background-size 220ms var(--ease); }
+.ledger tbody tr { transition: background-color 180ms var(--ease); }
 tr.kept:hover, tr.kept.open { background: var(--wash); }
-tr.kept .path:hover { text-decoration: underline; text-underline-offset: 3px; }
+tr.kept:hover .path, .path:focus-visible, tr.kept.open .path { background-size: 100% 1px; }
 tr.cut td.file { color: var(--graphite); }
-tr.cut s { text-decoration-thickness: 1.5px; text-decoration-color: var(--ink); }
+tr.cut s { text-decoration: none; background: var(--rule-line) left 55% / 100% 1.5px no-repeat; }
+tr.enter { animation: row-in 380ms var(--ease) both; animation-delay: calc(var(--i, 0) * 22ms); }
+tr.enter s { animation: strike 420ms var(--ease) both; animation-delay: calc(160ms + var(--i, 0) * 22ms); }
+.reveal tr.enter, .reveal tr.enter s { animation-play-state: paused; }
+.reveal.in tr.enter, .reveal.in tr.enter s { animation-play-state: running; }
 td.margin { overflow: hidden; text-align: right; white-space: nowrap; text-overflow: ellipsis; }
 td.margin code { font-size: 13px; }
 td.margin .detail { margin-left: 8px; color: var(--graphite); font-size: 13px; }
 tr.snippet > td { padding: 0 0 14px; background: var(--wash); }
 tr.snippet .note { padding: 8px 12px 0; font-size: 13px; color: var(--graphite); }
 pre { max-height: 28em; margin: 0; padding: 12px 14px; overflow: auto; background: var(--paper); border: 1px solid var(--ink); border-width: 0 0 0 3px; }
+tr.snippet > td > * { animation: drop 320ms var(--ease) both; }
 .more { justify-self: start; padding: 6px 0; background: none; border: 0; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.more:hover { text-decoration-thickness: 2px; }
+
+@keyframes row-in { from { opacity: 0; transform: translateX(-8px); } }
+@keyframes strike { from { background-size: 0 1.5px; } }
+@keyframes drop { from { opacity: 0; clip-path: inset(0 0 100% 0); transform: translateY(-6px); } to { opacity: 1; clip-path: inset(0); transform: none; } }
+@keyframes crawl { to { background-position: 8px 0; } }
+@keyframes settle { from { opacity: 0; transform: translateY(8px); } }
+#status > * { animation: settle 360ms var(--ease) both; }
+#status.live-update > * { animation: none; }
 
 .written table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .written td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--hairline); }
 .written .num { text-align: right; white-space: nowrap; }
 
+.totals .lead, #status .empty .lead { font-size: clamp(21px, 1.4vw + 14px, 28px); }
+
+@media (max-width: 1100px) {
+  .sheet { grid-template-columns: minmax(280px, 320px) minmax(0, 1fr); }
+  .intake { padding: 22px 20px 36px 24px; }
+  .proof { padding: 22px 24px 56px; }
+  .masthead { padding: 18px 24px 16px; }
+}
 @media (max-width: 860px) {
   .sheet { grid-template-columns: minmax(0, 1fr); }
-  .intake { position: static; max-height: none; padding: 20px 16px 8px; }
+  .intake { position: static; max-height: none; overflow: visible; padding: 20px 16px 8px; }
   .proof { min-height: 0; padding: 20px 16px 48px; border-left: 0; border-top: 1px solid var(--hairline); }
   .masthead { padding: 16px; }
-  .masthead h1 { font-size: 30px; }
-  .auth { justify-content: flex-start; text-align: left; }
+  .auth { flex-basis: 100%; justify-content: flex-start; text-align: left; font-size: 13px; }
+  body { padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
+  .actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; flex-wrap: nowrap; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--paper); border-top: 1.5px solid var(--ink); }
+  .actions button { flex: 1 1 auto; min-height: 44px; }
+  #cancel { flex: 0 0 auto; }
+  .filters button { min-height: 40px; padding: 6px 14px; }
+  details.drawer > summary { min-height: 44px; align-items: center; }
   td.margin .detail { display: none; }
   .ledger .col-lang, .ledger td.lang { width: 0; padding: 0; overflow: hidden; font-size: 0; }
   .ledger .col-num { width: 4.5em; }
 }
+@media (max-width: 420px) {
+  .repo-head h3, .repo-head h3 code { font-size: 15px; }
+  .ledger .col-num { width: 3.8em; }
+  .ledger, code, .path { font-size: 13px; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .meter span { transition: none; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .reveal { opacity: 1; transform: none; }
+  .reveal::before, .reveal .sieve-bar::after { transform: none; }
+  .reveal .sieve-bar::after { display: none; }
 }
 `;
 
@@ -170,6 +235,48 @@ const sum = (counts) => Object.values(counts).reduce((a, b) => a + b, 0);
 const plural = (n, one, many) => fmt(n) + " " + (n === 1 ? one : many);
 const STAGE_NAMES = { dir: "Folders", entry: "File names and sizes", bytes: "Raw bytes", text: "File contents", corpus: "Across the whole run" };
 const LEDGER_PAGE = 300;
+const ANIMATED_ROWS = 60;
+const EASE = "cubic-bezier(0.2, 0.7, 0.2, 1)";
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const revealer = !reducedMotion && "IntersectionObserver" in window
+  ? new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add("in");
+        revealer.unobserve(entry.target);
+      }
+    }, { rootMargin: "0px 0px -6% 0px", threshold: 0.04 })
+  : null;
+
+function reveal(el) {
+  if (!revealer) return el;
+  el.classList.add("reveal");
+  revealer.observe(el);
+  return el;
+}
+
+function setupDrawer(details) {
+  const summary = details.querySelector("summary");
+  const body = details.querySelector(".drawer-body");
+  let running = null;
+  summary.addEventListener("click", (event) => {
+    if (reducedMotion) return;
+    event.preventDefault();
+    if (running) running.cancel();
+    const opening = !details.open || details.classList.contains("closing");
+    details.classList.toggle("closing", !opening);
+    details.open = true;
+    const from = running ? body.getBoundingClientRect().height : opening ? 0 : body.scrollHeight;
+    const to = opening ? body.scrollHeight : 0;
+    running = body.animate([{ height: from + "px", opacity: opening ? 0 : 1 }, { height: to + "px", opacity: opening ? 1 : 0 }],
+      { duration: opening ? 320 : 240, easing: EASE });
+    running.onfinish = () => {
+      running = null;
+      details.classList.remove("closing");
+      if (!opening) details.open = false;
+    };
+  });
+}
 
 let config = null;
 let active = null;
@@ -281,6 +388,7 @@ function ruleRow(rule) {
   const id = "rule-" + rule.id;
   const box = h("input", { type: "checkbox", id: id, checked: true, disabled: !rule.switchable, "aria-describedby": id + "-reason" });
   if (rule.switchable) ruleBoxes.push({ rule: rule, box: box });
+  box.addEventListener("change", () => row.classList.toggle("off", !box.checked));
   const row = h("li", { class: rule.switchable ? "rule" : "rule locked" },
     box,
     h("label", { for: id }, h("code", null, rule.id), rule.switchable ? null : h("span", { class: "tag" }, "always on")),
@@ -478,11 +586,12 @@ function render() {
   const finished = progress.repos.filter((r) => r && r.result).length;
   const bar = h("span");
   bar.style.width = (progress.total ? (finished / progress.total) * 100 : 0) + "%";
+  $("status").classList.add("live-update");
   $("status").replaceChildren(
     h("p", { class: "lead" }, current && !current.result
       ? verb + " " + current.repo + ", " + (progress.current + 1) + " of " + progress.total
       : verb + "…"),
-    h("div", { class: "meter", role: "progressbar", "aria-label": "Repositories finished", "aria-valuemin": 0,
+    h("div", { class: "meter running", role: "progressbar", "aria-label": "Repositories finished", "aria-valuemin": 0,
       "aria-valuemax": progress.total || 1, "aria-valuenow": finished }, bar),
     h("ul", { class: "live" }, progress.repos.map((r) => h("li", null, h("code", null, r.repo),
       h("span", { class: "muted" }, r.result ? resultLine(r.result) : "reading, " + fmt(r.skipped) + " cut so far")))));
@@ -496,6 +605,7 @@ function resultLine(result) {
 }
 
 function stopped(message) {
+  $("status").classList.remove("live-update");
   $("status").replaceChildren(h("p", { class: "lead" }, message));
 }
 
@@ -506,6 +616,7 @@ function licenseText(result) {
 
 function showResult(result) {
   const repos = result.mode === "preview" ? result.repos : result.repos.map((r) => ({ result: r, kept: null, skipped: null }));
+  $("status").classList.remove("live-update");
   $("status").replaceChildren(h("p", { class: "muted" }, result.mode === "preview"
     ? "Preview finished. Nothing was written."
     : "Scrape finished and written to " + result.dir + "."));
@@ -514,6 +625,7 @@ function showResult(result) {
     ...(result.mode === "scrape" ? [writtenView(result)] : []),
     ...repos.map(repoView),
   );
+  for (const section of $("body").children) reveal(section);
 }
 
 function totalsView(t) {
@@ -589,7 +701,7 @@ function ledgerView(kept, skipped) {
   let limit = LEDGER_PAGE;
   const body = h("tbody");
   const more = h("button", { type: "button", class: "more" });
-  const buttons = filters.map((f) => h("button", { type: "button", "aria-pressed": String(f === filter), onclick: () => {
+  const buttons = filters.map((f) => h("button", { type: "button", class: "wipe", "aria-pressed": String(f === filter), onclick: () => {
     filter = f;
     limit = LEDGER_PAGE;
     for (const b of buttons) b.setAttribute("aria-pressed", String(b === buttons[filters.indexOf(f)]));
@@ -601,7 +713,14 @@ function ledgerView(kept, skipped) {
   });
   function fill() {
     const shown = entries.filter(filter.test);
-    body.replaceChildren(...shown.slice(0, limit).map((e) => (e.file ? keptRow(e.file) : cutRow(e.skip, reasons))));
+    body.replaceChildren(...shown.slice(0, limit).map((e, i) => {
+      const row = e.file ? keptRow(e.file) : cutRow(e.skip, reasons);
+      if (i < ANIMATED_ROWS) {
+        row.classList.add("enter");
+        row.style.setProperty("--i", String(Math.min(i, 24)));
+      }
+      return row;
+    }));
     more.hidden = shown.length <= limit;
     more.textContent = "Show all " + fmt(shown.length) + " files";
   }
@@ -658,6 +777,7 @@ $("cancel").addEventListener("click", async () => {
   $("cancel").textContent = "Cancelling…";
   await api("/api/runs/" + active.id + "/cancel", { method: "POST" }).catch(() => {});
 });
+for (const drawer of document.querySelectorAll("details.drawer")) setupDrawer(drawer);
 load();
 `;
 
@@ -686,7 +806,7 @@ export const UI_PAGE = `<!doctype html>
     </div>
     <div class="actions">
       <button type="submit" id="preview" disabled>Preview</button>
-      <button type="button" id="scrape" disabled>Scrape and write</button>
+      <button type="button" id="scrape" class="wipe" disabled>Scrape and write</button>
       <button type="button" id="cancel" hidden>Cancel</button>
     </div>
     <ul id="errors-general" class="errors" role="alert"></ul>
@@ -734,9 +854,9 @@ export const UI_PAGE = `<!doctype html>
         <p class="lead">Paste repositories, then preview what goes into the dataset.</p>
         <p class="muted">Each repo comes back as a list of every file in it. Kept files are set in black. Cut files stay in the list, struck through, with the rule that removed them beside them. Nothing is written until you choose Scrape and write.</p>
         <ul class="sample" aria-hidden="true">
-          <li><code>index.js</code><span class="muted">javascript, 162 lines</span></li>
-          <li><s><code>.npmrc</code></s><code>config-dotfile</code></li>
-          <li><code>readme.md</code><span class="muted">markdown, 316 lines</span></li>
+          <li style="--i: 0"><code>index.js</code><span class="muted">javascript, 162 lines</span></li>
+          <li style="--i: 1"><s><code>.npmrc</code></s><code>config-dotfile</code></li>
+          <li style="--i: 2"><code>readme.md</code><span class="muted">markdown, 316 lines</span></li>
         </ul>
       </div>
     </div>
