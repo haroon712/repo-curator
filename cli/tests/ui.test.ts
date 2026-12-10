@@ -113,6 +113,18 @@ test("the page and every API route refuse a request without the session token", 
   assert.doesNotMatch(await page.text(), /(?:src|href)\s*=\s*["']?https?:|url\(\s*["']?https?:|@import/, "the page loads nothing from the network");
 });
 
+test("the favicon is served without the token, and the page links it under its CSP", async () => {
+  const icon = await call("/favicon.svg", { token: null });
+  assert.equal(icon.status, 200);
+  assert.match(icon.headers.get("content-type") ?? "", /^image\/svg\+xml/);
+  assert.match(await icon.text(), /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+  assert.equal(await rawStatus("/favicon.svg", { host: `evil.example:${server.port}` }), 403, "the Host check still applies");
+
+  const page = await call(`/?token=${server.token}`, { token: null });
+  assert.match(await page.text(), /<link rel="icon" type="image\/svg\+xml" href="\/favicon\.svg">/);
+  assert.match(page.headers.get("content-security-policy") ?? "", /img-src 'self'/);
+});
+
 test("a request naming any other Host gets 403, so DNS rebinding cannot reach the API", async () => {
   const token = { [TOKEN_HEADER]: server.token };
   assert.equal(await rawStatus("/api/config", { ...token, host: `evil.example:${server.port}` }), 403);
