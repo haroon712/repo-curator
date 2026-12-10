@@ -218,7 +218,20 @@ Run `repocurator rules` to print this table from the code. Each new rule in `src
 - With `--license mit,apache-2.0`, only repos whose SPDX id is on the list are curated. Every other repo, including one with no license or an unrecognized one, is `license_rejected` and is never cloned.
 - If the metadata request fails, the repo is `failed` at stage `metadata`. It is never recorded with a null license, because "unknown" and "none" are different facts.
 
+After each run, the summary prints a `warn` line for each kind of license worth checking among the repos that put files in the dataset: no license, a license GitHub could not identify, or a copyleft license such as GPL-3.0. Each line names the repos. The local UI shows the same warnings under the totals, with a button that limits the run to permissive licenses. The warnings never block a run or change its exit code.
+
 Unauthenticated requests get 60 per hour, and each repo costs one request, or two with `@ref`. Once the limit runs out, the remaining repos fail fast with the reset time in their `error`. Set `GITHUB_TOKEN` for 5000 requests per hour. The token goes only in the `Authorization` header of API requests. Clones use public HTTPS URLs without it.
+
+## Responsible use
+
+`repocurator` reads only public repositories, but public code is not automatically free to reuse. You are responsible for how you use what it collects. This section is practical guidance, not legal advice.
+
+- **Check the licenses.** Every record carries its repo's license as GitHub detected it. That detection works at the repo level and can be wrong, and a repo can contain files under other terms. Keep the license and attribution with any dataset you publish, and use `--license` to keep only repos whose terms allow your use.
+- **Unlicensed code is all rights reserved.** A repo with no license gives you no permission to redistribute it. The run summary and the local UI warn when one ends up in a dataset.
+- **Copyleft licenses carry conditions.** GPL, AGPL, LGPL, MPL and similar licenses attach conditions to redistribution. Whether those reach a dataset, or a model trained on one, is unsettled. The run summary and the UI flag these repos so you can decide.
+- **Personal data is not removed.** Code and comments can contain names, email addresses and other personal data. The `secret` rule drops files that look like they hold credentials, but no rule removes personal data. Review a dataset before you publish it if that matters for your use or jurisdiction.
+- **Follow GitHub's terms.** Respect GitHub's Terms of Service and Acceptable Use Policies, and stay within the API rate limits. Set `GITHUB_TOKEN` for a higher limit rather than working around it.
+- **Honor removal requests.** If you publish a dataset, give authors a way to ask for their code to be taken out, and act on it. The manifest records every repo and commit, so you can drop a repo from your list and re-run.
 
 ## Reruns and crashes
 
