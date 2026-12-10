@@ -5,7 +5,7 @@ import { Option, type Command } from "commander";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { runCuration, type ProgressEvent, type RepoSource, type RunPlan } from "./curate.ts";
-import { MANIFEST_FILE, OUTPUT_FORMATS, type Manifest, type OutputFormat, type ToolInfo } from "./dataset.ts";
+import { MANIFEST_FILE, OUTPUT_FORMATS, licenseAdvisories, type Manifest, type OutputFormat, type ToolInfo } from "./dataset.ts";
 import type { Git } from "./git.ts";
 import type { GitHubClient } from "./github.ts";
 import { PARAM_FLAGS, SWITCHABLE_RULE_IDS, formatBytes, formatParam, parseBytes, resolveFilterConfig, type ParamKey } from "./rules.ts";
@@ -23,6 +23,7 @@ export const SCRAPE_DEFAULTS = { output: "./dataset", format: "jsonl", shardSize
   readonly shardSize: string;
 };
 const MAX_SHARD_BYTES = 16 * 1024 ** 3;
+const MAX_LISTED_REPOS = 5;
 
 /** Progress goes to stderr, so stdout stays free for machine-readable output. */
 export interface Log {
@@ -247,4 +248,9 @@ function printSummary(log: Log, manifest: Manifest, manifestPath: string, elapse
     `${manifestPath}: ${t.records} records in ${manifest.output.shards.length} shard(s); ` +
       `${t.repos_ok} ok, ${t.repos_license_rejected} license-rejected, ${t.repos_failed} failed (${(elapsedMs / 1000).toFixed(1)}s)`,
   );
+  for (const advisory of licenseAdvisories(manifest.repos)) {
+    const shown = advisory.repos.slice(0, MAX_LISTED_REPOS).join(", ");
+    const more = advisory.repos.length > MAX_LISTED_REPOS ? ` and ${advisory.repos.length - MAX_LISTED_REPOS} more` : "";
+    log.info("warn", `${advisory.message} ${shown}${more}.`);
+  }
 }

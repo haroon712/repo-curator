@@ -25,13 +25,23 @@ after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDela
 const silent: Log = { info: () => {}, verbose: () => {}, error: () => {} };
 const FLAGS: ScrapeFlags = { output: "unused", format: "jsonl", shardSize: "256KiB", disable: [], verbose: false };
 
-async function runScrape(repos: string[], outDir: string, github = fakeGitHub({ "acme/defects": MIT })) {
+async function runScrape(repos: string[], outDir: string, github = fakeGitHub({ "acme/defects": MIT }), log: Log = silent) {
   const plan = await planFromFlags(repos, FLAGS);
   assert.ok(plan.ok, plan.ok ? "" : plan.error.join("; "));
   const git = createGit({ remoteBase: fixture.remoteBase, tmpRoot: root });
-  const code = await scrape(plan.value, outDir, { github, git, log: silent, tool: TEST_TOOL });
+  const code = await scrape(plan.value, outDir, { github, git, log, tool: TEST_TOOL });
   return { code, github };
 }
+
+test("the run summary warns about an unlicensed repo without failing the run", async () => {
+  const lines: string[] = [];
+  const log: Log = { info: (scope, message) => lines.push(`${scope} ${message}`), verbose: () => {}, error: () => {} };
+  const { code } = await runScrape(["acme/defects"], path.join(root, "out-unlicensed"), fakeGitHub({ "acme/defects": { status: "none" } }), log);
+  assert.equal(code, 0, "a license warning never changes the exit code");
+  const warnings = lines.filter((line) => line.startsWith("warn "));
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0]!, /1 repo has no license, so the code is all rights reserved by default\..* acme\/defects\.$/);
+});
 
 async function readDataset(dir: string) {
   const manifest = JSON.parse(await fs.readFile(path.join(dir, "manifest.json"), "utf8")) as Manifest;
