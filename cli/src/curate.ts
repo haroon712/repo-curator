@@ -10,7 +10,7 @@ import {
   compileRules, describeFilter, firstHit,
   type BytesFacts, type CompiledRules, type FilterConfig, type RuleId, type Verdict,
 } from "./rules.ts";
-import { NearDuplicateIndex, minhashSignature, type Signature } from "./minhash.ts";
+import { NearDuplicateIndex, fingerprint, type Fingerprint } from "./minhash.ts";
 import { inspectBytes, measureText, sha256Utf8, type TextFacts } from "./text.ts";
 import {
   compareCodepoints, spdxKey,
@@ -155,7 +155,7 @@ interface RunContext {
    * curateSnapshot, so "first occurrence" means batch order, then code point path order.
    */
   readonly firstKept: Map<Sha256Hex, RecordId>;
-  /** MinHash signatures of kept records, in the same order. Empty when near-duplicate is disabled. */
+  /** Fingerprints of kept records, in the same order. Empty when near-duplicate is disabled. */
   readonly nearIndex: NearDuplicateIndex<RecordId>;
 }
 
@@ -205,7 +205,7 @@ async function curateSnapshot(meta: RepoMeta, requested: RepoRef, snapshot: Snap
     }
     const record = makeRecord({ repo, commitSha: snapshot.commitSha, path: entry.path, license: license.license, text: outcome.text, sha256: outcome.sha256 });
     firstKept.set(outcome.sha256, record.id);
-    if (outcome.signature !== null) nearIndex.add(outcome.signature, record.id);
+    if (outcome.print !== null) nearIndex.add(outcome.print, record.id);
     kept++;
     keptBytes += record.size_bytes;
     await run.sink.append(record);
@@ -225,8 +225,8 @@ async function curateSnapshot(meta: RepoMeta, requested: RepoRef, snapshot: Snap
 
 type Classification =
   | Verdict
-  /** `signature` is null when no corpus rule asked for one, or the file is too short to fingerprint. */
-  | { readonly text: TextFacts; readonly sha256: Sha256Hex; readonly signature: Signature | null };
+  /** `print` is null when no corpus rule asked for one, or the file is too short to fingerprint. */
+  | { readonly text: TextFacts; readonly sha256: Sha256Hex; readonly print: Fingerprint | null };
 
 async function classify(
   entry: TreeEntry,
@@ -255,13 +255,13 @@ async function classify(
 
   const sha256 = sha256Utf8(text.content);
   // Computed on first use, so a run without near-duplicate never fingerprints a file.
-  let signature: Signature | null | undefined;
+  let print: Fingerprint | null | undefined;
   const nearest = () => {
-    if (signature === undefined) signature = minhashSignature(text.content);
-    return signature === null ? null : nearIndex.nearest(signature);
+    if (print === undefined) print = fingerprint(text.content);
+    return print === null ? null : nearIndex.nearest(print);
   };
   const corpus = firstHit(rules, "corpus", { sha256, firstSeen: firstKept.get(sha256) ?? null, nearest });
-  return corpus ?? { text, sha256, signature: signature ?? null };
+  return corpus ?? { text, sha256, print: print ?? null };
 }
 
 /**
