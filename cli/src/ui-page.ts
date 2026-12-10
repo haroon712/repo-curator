@@ -4,158 +4,161 @@
 
 const STYLE = String.raw`
 :root {
-  color-scheme: light dark;
-  --paper: #eef1f4;
-  --panel: #ffffff;
-  --soft: #f4f6f9;
-  --ink: #17212b;
-  --muted: #586472;
-  --line: #ccd4dd;
-  --accent: #1f5fa8;
-  --on-accent: #ffffff;
-  --bad: #b42318;
-  --warn: #8a5a00;
-  --tone-kept: #1e7b4e;
-  --tone-dir: #a07a1c;
-  --tone-entry: #8e4c8c;
-  --tone-bytes: #66727f;
-  --tone-text: #2e6fb0;
-  --tone-corpus: #6d55c4;
-  --mono: "Cascadia Mono", "SF Mono", Menlo, Consolas, ui-monospace, monospace;
-  --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #10151b;
-    --panel: #171e26;
-    --soft: #1e2630;
-    --ink: #e3e8ee;
-    --muted: #97a3b0;
-    --line: #2d3743;
-    --accent: #8db4f0;
-    --on-accent: #10151b;
-    --bad: #ff8f84;
-    --warn: #f0c060;
-    --tone-kept: #4cc38a;
-    --tone-dir: #d9b04a;
-    --tone-entry: #d58ad2;
-    --tone-bytes: #9aa7b4;
-    --tone-text: #79aef0;
-    --tone-corpus: #a796f0;
-  }
+  color-scheme: light;
+  --paper: #ffffff;
+  --ink: #000000;
+  --graphite: #5e5e5e;
+  --hairline: #d4d4d4;
+  --wash: #f2f2f2;
+  --hatch: repeating-linear-gradient(135deg, var(--ink) 0 1.5px, var(--paper) 1.5px 6px);
+  --ui: Bahnschrift, "DIN Alternate", "DIN Next", "Roboto Condensed", "Arial Narrow", sans-serif;
+  --code: Consolas, "Cascadia Mono", "SF Mono", Menlo, monospace;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 var(--sans); }
-code, pre, textarea { font-family: var(--mono); font-size: 13px; }
+html { background: var(--paper); }
+body { margin: 0; color: var(--ink); background: var(--paper); font: 15px/1.5 var(--ui); font-variant-numeric: tabular-nums; }
 h1, h2, h3, p { margin: 0; }
-h1 { font-size: 19px; font-weight: 650; letter-spacing: -0.01em; }
-h2 { font-size: 16px; font-weight: 650; }
-h3 { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+code, pre, textarea, .path { font-family: var(--code); font-size: 13.5px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.muted { color: var(--graphite); }
 
-.top { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; justify-content: space-between; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
-.brand { display: flex; align-items: baseline; gap: 10px; }
-.auth { display: flex; gap: 8px; align-items: baseline; max-width: 76ch; font-size: 13px; color: var(--muted); }
-.auth strong { color: var(--ink); }
-.dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); transform: translateY(-1px); }
-.dot.ok { background: var(--tone-kept); }
-.dot.warn { background: var(--warn); }
-.dot.bad { background: var(--bad); }
+.masthead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 28px; padding: 22px 32px 18px; border-bottom: 3px solid var(--ink); }
+.masthead h1 { font-size: 38px; line-height: 1; font-weight: 700; font-stretch: 80%; letter-spacing: -0.01em; }
+#version { color: var(--graphite); font-size: 15px; }
+.auth { flex: 1 1 320px; display: flex; justify-content: flex-end; gap: 10px; align-items: baseline; max-width: 100%; color: var(--graphite); font-size: 14px; text-align: right; }
+.auth strong { color: var(--ink); font-weight: 600; }
+.chip { flex: none; padding: 1px 8px; font-size: 13px; font-weight: 600; line-height: 1.5; border: 1.5px solid var(--ink); }
+.chip.solid { color: var(--paper); background: var(--ink); }
 
-main { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 20px; align-items: start; max-width: 1440px; margin: 0 auto; padding: 20px; }
-@media (max-width: 760px) {
-  main { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 12px; }
-  .top { padding: 10px 12px; }
-}
+.sheet { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); align-items: start; max-width: 1480px; margin: 0 auto; }
+.intake { position: sticky; top: 0; display: grid; gap: 18px; max-height: 100vh; overflow-y: auto; padding: 26px 28px 40px 32px; }
+.proof { min-width: 0; min-height: calc(100vh - 80px); padding: 26px 32px 64px; border-left: 1px solid var(--hairline); }
 
-.controls { display: grid; gap: 16px; min-width: 0; }
 .field { display: grid; gap: 6px; }
-label { font-weight: 600; }
+.field > label, .intake h2 { font-size: 15px; font-weight: 600; }
+.hint { color: var(--graphite); font-size: 13px; }
 textarea, input[type="text"], input[type="number"], select {
-  width: 100%; padding: 7px 9px; font: inherit; color: var(--ink); background: var(--panel);
-  border: 1px solid var(--line); border-radius: 6px;
+  width: 100%; padding: 8px 10px; background: var(--paper); border: 1.5px solid var(--ink); border-radius: 0;
 }
-textarea { min-height: 10em; resize: vertical; font-family: var(--mono); font-size: 13px; line-height: 1.6; }
-[aria-invalid="true"] { border-color: var(--bad); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.hint, .muted { font-size: 13px; color: var(--muted); }
-.errors, .notes { margin: 0; padding: 0; list-style: none; font-size: 13px; }
-.errors { color: var(--bad); }
-.notes { color: var(--warn); }
+textarea { min-height: 11em; resize: vertical; line-height: 1.65; }
+textarea::placeholder, input::placeholder { color: #8a8a8a; }
+select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%); background-position: calc(100% - 17px) 55%, calc(100% - 12px) 55%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 30px; }
+[aria-invalid="true"] { border-width: 3px; }
+.errors, .notes { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 13.5px; }
+.errors li { padding: 4px 9px; color: var(--paper); background: var(--ink); }
+.notes li { padding: 3px 9px; border-left: 3px solid var(--ink); }
 .errors:empty, .notes:empty { display: none; }
 
-.actions { display: flex; flex-wrap: wrap; gap: 8px; }
-button { padding: 7px 16px; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
-button.primary { color: var(--on-accent); background: var(--accent); border-color: var(--accent); font-weight: 600; }
-button:disabled { opacity: 0.5; cursor: not-allowed; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.actions button { padding: 9px 20px; font-size: 15px; font-weight: 600; border: 2px solid var(--ink); border-radius: 0; cursor: pointer; }
+#preview { color: var(--paper); background: var(--ink); }
+#preview:hover:not(:disabled) { background: #2b2b2b; }
+#scrape { background: var(--paper); }
+#scrape:hover:not(:disabled) { background: var(--wash); }
+#cancel { padding: 9px 4px; background: none; border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
+.actions button:disabled { color: var(--graphite); background: var(--wash); border-color: var(--hairline); cursor: not-allowed; }
 
-fieldset { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 12px 14px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
-legend { padding: 0 6px; font-weight: 650; }
-.stage legend { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 14px; }
-.swatch { width: 10px; height: 10px; border-radius: 2px; background: var(--c); }
-.rules-intro { display: grid; gap: 4px; }
-.rule { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: baseline; }
-.rule input[type="checkbox"] { width: 16px; height: 16px; margin: 0; transform: translateY(3px); accent-color: var(--accent); }
-.rule > label { font-weight: 400; }
-.rule .reason, .rule .param, .rule .errors { grid-column: 2; }
-.rule .reason { font-size: 13px; color: var(--muted); }
-.rule.locked > label code { color: var(--muted); }
-.rule .param { display: grid; gap: 4px; margin-top: 6px; }
-.rule .param label { font-size: 13px; font-weight: 400; }
-.rule .param input { max-width: 13em; }
-.tag { margin-left: 8px; padding: 0 7px; font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; }
+details.drawer { border-top: 1px solid var(--ink); }
+details.drawer > summary { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 0; cursor: pointer; list-style: none; font-weight: 600; }
+details.drawer > summary::-webkit-details-marker { display: none; }
+details.drawer > summary::after { content: "+"; font-size: 20px; line-height: 1; font-weight: 400; }
+details.drawer[open] > summary::after { content: "\2212"; }
+details.drawer > summary .state { flex: 1; overflow: hidden; color: var(--graphite); font-weight: 400; font-size: 13.5px; text-align: right; white-space: nowrap; text-overflow: ellipsis; }
+.drawer-body { display: grid; gap: 16px; padding: 4px 0 18px; }
 
-.results { display: grid; gap: 16px; min-width: 0; }
-.panel { display: grid; gap: 12px; min-width: 0; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
-.status p { font-weight: 600; }
-.status .muted { font-weight: 400; }
-progress { width: 100%; height: 6px; accent-color: var(--accent); }
-.live { margin: 0; padding-left: 22px; font-size: 13px; }
-.live li { overflow-wrap: anywhere; }
+.stage h3 { margin: 6px 0 2px; font-size: 13.5px; font-weight: 600; color: var(--graphite); }
+.rules { margin: 0; padding: 0; list-style: none; counter-reset: rule; }
+.rule { counter-increment: rule; display: grid; grid-template-columns: 22px 18px minmax(0, 1fr); gap: 0 8px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--hairline); }
+.rule::before { content: counter(rule); color: var(--graphite); font-size: 12px; text-align: right; }
+.rule input[type="checkbox"] { width: 15px; height: 15px; margin: 0; transform: translateY(2px); accent-color: var(--ink); }
+.rule > label code { font-size: 13.5px; }
+.rule.locked > label code { color: var(--graphite); }
+.rule .reason, .rule .param, .rule .errors { grid-column: 3; }
+.rule .reason { color: var(--graphite); font-size: 13px; line-height: 1.4; }
+.rule .param { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; font-size: 13px; }
+.rule .param input { width: 9em; padding: 4px 7px; border-width: 1px; }
+.tag { margin-left: 8px; font-size: 12px; color: var(--graphite); }
 
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 16px; margin: 0; }
-.facts dt { font-size: 12px; color: var(--muted); }
-.facts dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.repo-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; justify-content: space-between; }
-.badge { padding: 0 9px; font-size: 12px; border: 1px solid currentColor; border-radius: 999px; }
-.badge-ok { color: var(--tone-kept); }
-.badge-license_rejected { color: var(--warn); }
-.badge-failed { color: var(--bad); }
-.problem { color: var(--bad); overflow-wrap: anywhere; }
+#status { display: grid; gap: 10px; margin-bottom: 24px; }
+#status .lead { font-size: 21px; font-weight: 600; line-height: 1.3; font-stretch: 90%; }
+.empty { display: grid; gap: 18px; max-width: 64ch; padding-top: 8px; }
+#status .empty .lead { font-size: 26px; font-weight: 600; line-height: 1.25; font-stretch: 85%; }
+.sample { margin: 0; padding: 0; list-style: none; border-top: 2px solid var(--ink); }
+.sample li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--hairline); }
+.meter { height: 4px; background: var(--wash); }
+.meter span { display: block; height: 100%; background: var(--ink); transition: width 300ms ease; }
+.live { margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.live li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--hairline); overflow-wrap: anywhere; }
 
+.totals { display: grid; gap: 12px; padding-bottom: 26px; }
+.totals .lead { font-size: 26px; font-weight: 600; line-height: 1.25; font-stretch: 85%; max-width: 40ch; }
 .sieve { display: grid; gap: 6px; margin: 0; }
-.sieve-bar { display: flex; gap: 2px; height: 12px; overflow: hidden; background: var(--soft); border-radius: 3px; }
+.sieve-bar { display: flex; height: 14px; border: 1.5px solid var(--ink); }
 .totals .sieve-bar { height: 22px; }
-.seg { min-width: 3px; background: var(--c); }
-.sieve figcaption { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12px; color: var(--muted); }
-.key i { display: inline-block; width: 9px; height: 9px; margin-right: 5px; background: var(--c); border-radius: 2px; }
-.tone-kept { --c: var(--tone-kept); }
-.tone-dir { --c: var(--tone-dir); }
-.tone-entry { --c: var(--tone-entry); }
-.tone-bytes { --c: var(--tone-bytes); }
-.tone-text { --c: var(--tone-text); }
-.tone-corpus { --c: var(--tone-corpus); }
+.seg { min-width: 2px; }
+.seg.kept { background: var(--ink); }
+.seg.cut { background: var(--hatch); }
+.sieve figcaption { display: flex; flex-wrap: wrap; gap: 2px 18px; font-size: 13px; color: var(--graphite); }
+.key::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border: 1px solid var(--ink); vertical-align: -1px; }
+.key.kept::before { background: var(--ink); }
+.key.cut::before { background: var(--hatch); }
 
-details > summary { cursor: pointer; font-weight: 600; }
-.table-wrap { margin-top: 8px; overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-th, td { padding: 5px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
-th { font-weight: 600; color: var(--muted); }
-.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-tr.file { cursor: pointer; }
-tr.file:hover, tr.file.open { background: var(--soft); }
-button.path { all: unset; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; cursor: pointer; }
-button.path:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-tr.snippet > td { padding: 8px; background: var(--soft); }
-tr.snippet p { margin-bottom: 6px; }
-pre { max-height: 26em; margin: 0; padding: 10px 12px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
-.groups { display: grid; gap: 6px; margin-top: 8px; }
-.group > summary { font-weight: 400; }
-.group .count { margin: 0 10px; font-variant-numeric: tabular-nums; font-weight: 600; }
-.group .reason { color: var(--muted); font-size: 13px; }
-.paths { margin: 6px 0 4px; padding-left: 22px; font-size: 13px; }
-.paths li { overflow-wrap: anywhere; }
-.detail { margin-left: 8px; color: var(--muted); }
-.skip-counts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.repo, .written { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 22px 0 28px; border-top: 3px solid var(--ink); }
+.repo-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+.repo-head h3 { font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+.repo-head h3 code { font-size: 17px; }
+.repo-meta { color: var(--graphite); font-size: 14px; }
+.repo-meta code { font-size: 13px; }
+.count { font-size: 15px; font-weight: 600; white-space: nowrap; }
+.problem { padding: 10px 12px; border-left: 3px solid var(--ink); overflow-wrap: anywhere; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 0; }
+.filters button { padding: 5px 12px; font-size: 13.5px; background: var(--paper); border: 1.5px solid var(--ink); border-radius: 0; cursor: pointer; }
+.filters button + button { margin-left: -1.5px; }
+.filters button[aria-pressed="true"] { color: var(--paper); background: var(--ink); }
+.cuts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: 13.5px; color: var(--graphite); }
+.cuts code { color: var(--ink); }
+
+.ledger-wrap { overflow-x: auto; }
+table.ledger { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 14px; }
+.ledger .col-lang { width: 8.5em; }
+.ledger .col-num { width: 5.5em; }
+.ledger th { padding: 6px 10px 6px 0; font-size: 13px; font-weight: 400; color: var(--graphite); text-align: left; border-bottom: 1.5px solid var(--ink); }
+.ledger td { padding: 6px 10px 6px 0; vertical-align: baseline; border-bottom: 1px solid var(--hairline); }
+.ledger .num { text-align: right; white-space: nowrap; }
+.ledger td.lang { color: var(--graphite); white-space: nowrap; }
+.path { all: unset; overflow-wrap: anywhere; cursor: pointer; }
+tr.kept:hover, tr.kept.open { background: var(--wash); }
+tr.kept .path:hover { text-decoration: underline; text-underline-offset: 3px; }
+tr.cut td.file { color: var(--graphite); }
+tr.cut s { text-decoration-thickness: 1.5px; text-decoration-color: var(--ink); }
+td.margin { overflow: hidden; text-align: right; white-space: nowrap; text-overflow: ellipsis; }
+td.margin code { font-size: 13px; }
+td.margin .detail { margin-left: 8px; color: var(--graphite); font-size: 13px; }
+tr.snippet > td { padding: 0 0 14px; background: var(--wash); }
+tr.snippet .note { padding: 8px 12px 0; font-size: 13px; color: var(--graphite); }
+pre { max-height: 28em; margin: 0; padding: 12px 14px; overflow: auto; background: var(--paper); border: 1px solid var(--ink); border-width: 0 0 0 3px; }
+.more { justify-self: start; padding: 6px 0; background: none; border: 0; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+.written table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.written td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--hairline); }
+.written .num { text-align: right; white-space: nowrap; }
+
+@media (max-width: 860px) {
+  .sheet { grid-template-columns: minmax(0, 1fr); }
+  .intake { position: static; max-height: none; padding: 20px 16px 8px; }
+  .proof { min-height: 0; padding: 20px 16px 48px; border-left: 0; border-top: 1px solid var(--hairline); }
+  .masthead { padding: 16px; }
+  .masthead h1 { font-size: 30px; }
+  .auth { justify-content: flex-start; text-align: left; }
+  td.margin .detail { display: none; }
+  .ledger .col-lang, .ledger td.lang { width: 0; padding: 0; overflow: hidden; font-size: 0; }
+  .ledger .col-num { width: 4.5em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .meter span { transition: none; }
+}
 `;
 
 export const UI_SCRIPT = String.raw`
@@ -164,6 +167,9 @@ const TOKEN = new URLSearchParams(location.search).get("token") || "";
 const $ = (id) => document.getElementById(id);
 const fmt = (value) => Number(value).toLocaleString();
 const sum = (counts) => Object.values(counts).reduce((a, b) => a + b, 0);
+const plural = (n, one, many) => fmt(n) + " " + (n === 1 ? one : many);
+const STAGE_NAMES = { dir: "Folders", entry: "File names and sizes", bytes: "Raw bytes", text: "File contents", corpus: "Across the whole run" };
+const LEDGER_PAGE = 300;
 
 let config = null;
 let active = null;
@@ -229,18 +235,18 @@ async function load() {
 function renderAuth(auth) {
   const limit = auth.rateLimit;
   const left = limit
-    ? fmt(limit.remaining) + " of " + fmt(limit.limit) + " GitHub API requests left, resetting at " +
-      new Date(auth.rateLimit.resetAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + "."
+    ? fmt(limit.remaining) + " of " + fmt(limit.limit) + " GitHub requests left until " +
+      new Date(limit.resetAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + "."
     : "GitHub did not report a rate limit.";
   let parts;
   if (auth.configured && auth.valid) {
-    parts = [h("span", { class: "dot ok" }), h("span", null, "Signed in to GitHub as ", h("strong", null, auth.login), ". " + left)];
+    parts = [h("span", { class: "chip" }, "Token"), h("span", null, "Signed in as ", h("strong", null, auth.login), ". " + left)];
   } else if (auth.configured) {
-    parts = [h("span", { class: "dot bad" }), h("span", null, h("strong", null, "GitHub rejected GITHUB_TOKEN. "),
-      "Fix it or unset it, then restart repocurator ui. " + auth.error)];
+    parts = [h("span", { class: "chip solid" }, "Token rejected"), h("span", null,
+      "Fix GITHUB_TOKEN or unset it, then restart repocurator ui. " + auth.error)];
   } else {
-    parts = [h("span", { class: "dot warn" }), h("span", null, h("strong", null, "No GITHUB_TOKEN. "), left +
-      " Each repo costs one request, or two with @ref. Set GITHUB_TOKEN in the environment or in .env for 5,000 an hour, then restart repocurator ui.")];
+    parts = [h("span", { class: "chip" }, "No token"), h("span", null, left +
+      " Each repo costs one request, two with @ref. Set GITHUB_TOKEN for 5,000 an hour.")];
   }
   $("auth").replaceChildren(...parts);
 }
@@ -248,7 +254,7 @@ function renderAuth(auth) {
 function buildOptions() {
   for (const format of config.formats) $("format").append(h("option", { value: format, selected: format === config.defaults.format }, format));
   $("output").value = config.defaults.output;
-  $("output-hint").textContent = "Relative paths start at " + config.cwd + ". A scrape replaces the dataset already in that directory.";
+  $("output-hint").textContent = "Relative to " + config.cwd + ". A scrape replaces the dataset already there.";
   $("shard-size").value = config.defaults.shardSize;
   slots.push(
     { prefix: "repos", list: $("errors-repos"), input: $("repos") },
@@ -260,20 +266,25 @@ function buildOptions() {
   );
   const rules = $("rules");
   for (const stage of config.stages) {
-    const fieldset = h("fieldset", { class: "stage tone-" + stage }, h("legend", null, h("span", { class: "swatch", "aria-hidden": "true" }), stage));
-    for (const rule of config.rules.filter((r) => r.stage === stage)) fieldset.append(ruleRow(rule));
-    rules.append(fieldset);
+    const own = config.rules.filter((r) => r.stage === stage);
+    if (own.length === 0) continue;
+    rules.append(h("li", { class: "stage" }, h("h3", null, STAGE_NAMES[stage] || stage)));
+    for (const rule of own) rules.append(ruleRow(rule));
   }
+  for (const id of ["output", "format", "license", "shard-size"]) $(id).addEventListener("input", summarizeOutput);
+  $("rules").addEventListener("input", summarizeRules);
+  summarizeOutput();
+  summarizeRules();
 }
 
 function ruleRow(rule) {
   const id = "rule-" + rule.id;
   const box = h("input", { type: "checkbox", id: id, checked: true, disabled: !rule.switchable, "aria-describedby": id + "-reason" });
   if (rule.switchable) ruleBoxes.push({ rule: rule, box: box });
-  const row = h("div", { class: rule.switchable ? "rule" : "rule locked" },
+  const row = h("li", { class: rule.switchable ? "rule" : "rule locked" },
     box,
     h("label", { for: id }, h("code", null, rule.id), rule.switchable ? null : h("span", { class: "tag" }, "always on")),
-    h("p", { class: "reason", id: id + "-reason" }, rule.reason));
+    h("p", { class: "reason", id: id + "-reason" }, capitalize(rule.reason)));
   for (const param of rule.params) {
     const inputId = "param-" + param.key;
     const input = h("input", paramAttributes(param, inputId));
@@ -291,6 +302,20 @@ function paramAttributes(param, id) {
   if (param.kind === "int") return Object.assign(base, { type: "number", min: param.min, step: 1, inputmode: "numeric" });
   if (param.kind === "ratio") return Object.assign(base, { type: "number", min: 0, max: 1, step: 0.01, inputmode: "decimal" });
   return Object.assign(base, { type: "text", spellcheck: "false", title: "A byte count, or a size such as 512KiB or 2MiB" });
+}
+
+function summarizeOutput() {
+  const license = $("license").value.trim();
+  $("output-state").textContent = ($("output").value.trim() || "no directory") + ", " + $("format").value +
+    (license ? ", only " + license : ", any license");
+}
+
+function summarizeRules() {
+  const off = ruleBoxes.filter((r) => !r.box.checked).length;
+  const tuned = paramInputs.filter((p) => String(p.input.value) !== String(p.param.default)).length;
+  const parts = [off === 0 ? "all " + config.rules.length + " on" : plural(off, "rule", "rules") + " off"];
+  if (tuned > 0) parts.push(plural(tuned, "threshold", "thresholds") + " changed");
+  $("rules-state").textContent = parts.join(", ");
 }
 
 function capitalize(text) {
@@ -326,6 +351,8 @@ function showErrors(errors) {
     if (slot.prefix === "repos") text = text.replace(/^(\d+):\s*/, "Line $1: ");
     slot.list.append(h("li", null, capitalize(text)));
     if (slot.input) slot.input.setAttribute("aria-invalid", "true");
+    const drawer = slot.list.closest("details");
+    if (drawer) drawer.open = true;
   }
   showGeneral(general);
   const first = slots.find((s) => s.list.childElementCount > 0);
@@ -345,7 +372,7 @@ function setBusy(busy) {
   $("scrape").disabled = busy;
   $("cancel").hidden = !busy;
   $("cancel").disabled = false;
-  $("cancel").textContent = "Cancel run";
+  $("cancel").textContent = "Cancel";
 }
 
 async function start(mode) {
@@ -367,7 +394,7 @@ async function start(mode) {
     return showErrors(payload.errors);
   }
   if (response.status === 409) {
-    showNotes(["Another run is still active, so it is shown here. Cancel it or wait for it to finish."]);
+    showNotes(["Another run is still going, so it is shown here. Cancel it or wait for it to finish."]);
     return follow(payload.id, payload.mode);
   }
   if (!response.ok) {
@@ -449,148 +476,161 @@ function render() {
   const verb = progress.mode === "scrape" ? "Scraping" : "Previewing";
   const current = progress.repos[progress.current];
   const finished = progress.repos.filter((r) => r && r.result).length;
+  const bar = h("span");
+  bar.style.width = (progress.total ? (finished / progress.total) * 100 : 0) + "%";
   $("status").replaceChildren(
-    h("p", null, current && !current.result
-      ? verb + " " + current.repo + ", repo " + (progress.current + 1) + " of " + progress.total + "."
-      : verb + "..."),
-    h("progress", { max: progress.total || 1, value: finished, "aria-label": "Repositories finished" }),
-  );
-  $("body").replaceChildren(h("section", { class: "panel" },
-    h("h2", null, "Repositories"),
-    h("ol", { class: "live" }, progress.repos.map((r) => h("li", null, h("code", null, r.repo), " ",
-      r.result ? resultLine(r.result) : "reading, " + fmt(r.skipped) + " skipped so far")))));
+    h("p", { class: "lead" }, current && !current.result
+      ? verb + " " + current.repo + ", " + (progress.current + 1) + " of " + progress.total
+      : verb + "…"),
+    h("div", { class: "meter", role: "progressbar", "aria-label": "Repositories finished", "aria-valuemin": 0,
+      "aria-valuemax": progress.total || 1, "aria-valuenow": finished }, bar),
+    h("ul", { class: "live" }, progress.repos.map((r) => h("li", null, h("code", null, r.repo),
+      h("span", { class: "muted" }, r.result ? resultLine(r.result) : "reading, " + fmt(r.skipped) + " cut so far")))));
+  $("body").replaceChildren();
 }
 
 function resultLine(result) {
-  if (result.status === "ok") return "kept " + fmt(result.kept) + " of " + fmt(result.entries) + " files";
-  if (result.status === "license_rejected") return "license " + licenseText(result) + " is not in the allowlist";
-  return "failed at " + result.stage + ": " + result.error;
+  if (result.status === "ok") return "kept " + fmt(result.kept) + " of " + fmt(result.entries);
+  if (result.status === "license_rejected") return "license " + licenseText(result) + " not allowed";
+  return "failed at " + result.stage;
 }
 
 function stopped(message) {
-  $("status").replaceChildren(h("p", null, message));
+  $("status").replaceChildren(h("p", { class: "lead" }, message));
 }
 
 function licenseText(result) {
   if (result.license) return result.license;
-  return result.license_status === "none" ? "none (no license file)" : "unrecognized";
+  return result.license_status === "none" ? "none" : "unrecognized";
 }
 
 function showResult(result) {
   const repos = result.mode === "preview" ? result.repos : result.repos.map((r) => ({ result: r, kept: null, skipped: null }));
-  $("status").replaceChildren(h("p", null, result.mode === "preview"
+  $("status").replaceChildren(h("p", { class: "muted" }, result.mode === "preview"
     ? "Preview finished. Nothing was written."
-    : "Scrape finished. The dataset is in " + result.dir + "."));
+    : "Scrape finished and written to " + result.dir + "."));
   $("body").replaceChildren(
     totalsView(result.totals),
-    ...(result.mode === "scrape" ? [outputView(result)] : []),
+    ...(result.mode === "scrape" ? [writtenView(result)] : []),
     ...repos.map(repoView),
   );
 }
 
 function totalsView(t) {
-  return h("section", { class: "panel totals", "aria-labelledby": "totals-title" },
-    h("h2", { id: "totals-title" }, "Totals"),
-    h("dl", { class: "facts" },
-      fact("Repositories", fmt(t.repos)),
-      fact("Curated", fmt(t.repos_ok)),
-      fact("License rejected", fmt(t.repos_license_rejected)),
-      fact("Failed", fmt(t.repos_failed)),
-      fact("Files seen", fmt(t.entries)),
-      fact("Kept", fmt(t.records) + " (" + size(t.record_bytes) + ")"),
-      fact("Skipped", fmt(sum(t.skipped)))),
-    sieve(t.records, t.skipped));
+  const skipped = sum(t.skipped);
+  const unread = [];
+  if (t.repos_license_rejected > 0) unread.push(plural(t.repos_license_rejected, "repo", "repos") + " refused for its license");
+  if (t.repos_failed > 0) unread.push(plural(t.repos_failed, "repo", "repos") + " failed");
+  return h("section", { class: "totals", "aria-label": "Totals" },
+    h("p", { class: "lead" }, "Kept " + fmt(t.records) + " of " + plural(t.entries, "file", "files") + " (" + size(t.record_bytes) +
+      ") from " + plural(t.repos_ok, "repository", "repositories") + "."),
+    unread.length ? h("p", null, capitalize(unread.join(", ")) + ".") : null,
+    sieve(t.records, skipped));
 }
 
-function fact(term, value) {
-  return h("div", null, h("dt", null, term), h("dd", null, value));
-}
-
-function sieve(kept, skipped) {
-  const parts = [{ tone: "kept", label: "kept", count: kept }].concat(config.stages.map((stage) => ({
-    tone: stage,
-    label: "skipped at " + stage,
-    count: config.rules.filter((r) => r.stage === stage).reduce((n, r) => n + (skipped[r.id] || 0), 0),
-  }))).filter((p) => p.count > 0);
+function sieve(kept, cut) {
+  const parts = [{ tone: "kept", label: "kept", count: kept }, { tone: "cut", label: "cut", count: cut }].filter((p) => p.count > 0);
   const described = parts.map((p) => p.label + " " + fmt(p.count)).join(", ");
   return h("figure", { class: "sieve" },
     h("div", { class: "sieve-bar", role: "img", "aria-label": described || "no files" }, parts.map((p) => {
-      const segment = h("span", { class: "seg tone-" + p.tone, title: p.label + ": " + fmt(p.count) });
+      const segment = h("span", { class: "seg " + p.tone });
       segment.style.flexGrow = String(p.count);
       return segment;
     })),
-    h("figcaption", null, parts.map((p) => h("span", { class: "key tone-" + p.tone }, h("i", { "aria-hidden": "true" }), p.label + " " + fmt(p.count)))));
+    h("figcaption", null, parts.map((p) => h("span", { class: "key " + p.tone }, p.label + " " + fmt(p.count)))));
 }
 
-function outputView(result) {
+function writtenView(result) {
   const output = result.output;
-  return h("section", { class: "panel", "aria-labelledby": "output-title" },
-    h("h2", { id: "output-title" }, "Files written"),
-    h("p", null, h("code", null, result.dir)),
-    h("div", { class: "table-wrap" }, h("table", null,
-      h("thead", null, h("tr", null, h("th", { scope: "col" }, "File"), h("th", { scope: "col" }, "Contents"), h("th", { scope: "col", class: "num" }, "Size"))),
-      h("tbody", null,
-        h("tr", null, h("td", null, h("code", null, "manifest.json")), h("td", null, "every repo, rule and shard"), h("td")),
-        output.shards.map((s) => h("tr", null, h("td", null, h("code", null, s.file)), h("td", null, fmt(s.records) + " records"), h("td", { class: "num" }, size(s.bytes)))),
-        output.skip_ledger ? h("tr", null, h("td", null, h("code", null, output.skip_ledger)), h("td", null, "skip ledger"), h("td")) : null))));
+  return h("section", { class: "written", "aria-label": "Files written" },
+    h("div", { class: "repo-head" }, h("h3", null, "Written"), h("code", null, result.dir)),
+    h("table", null, h("tbody", null,
+      h("tr", null, h("td", null, h("code", null, "manifest.json")), h("td", { class: "muted" }, "every repo, rule and shard"), h("td")),
+      output.shards.map((s) => h("tr", null, h("td", null, h("code", null, s.file)), h("td", { class: "muted" }, plural(s.records, "record", "records")),
+        h("td", { class: "num" }, size(s.bytes)))),
+      output.skip_ledger ? h("tr", null, h("td", null, h("code", null, output.skip_ledger)), h("td", { class: "muted" }, "every cut file and its rule"), h("td")) : null)));
 }
 
 function repoView(item) {
   const r = item.result;
-  const head = h("header", { class: "repo-head" },
-    h("h3", null, h("code", null, r.repo + (r.requested_ref ? "@" + r.requested_ref : ""))),
-    h("span", { class: "badge badge-" + r.status }, r.status.replace("_", " ")));
-  if (r.status === "failed") return h("article", { class: "panel" }, head, h("p", { class: "problem" }, "Failed at " + r.stage + ": " + r.error));
-  if (r.status === "license_rejected") {
-    return h("article", { class: "panel" }, head, h("p", null, "License " + licenseText(r) + " is not in the allowlist, so the repo was not cloned."));
+  const name = h("h3", null, h("code", null, r.repo + (r.requested_ref ? "@" + r.requested_ref : "")));
+  if (r.status === "failed") {
+    return h("article", { class: "repo" }, h("header", { class: "repo-head" }, name, h("span", { class: "chip solid" }, "Failed")),
+      h("p", { class: "problem" }, "Stopped at " + r.stage + ". " + capitalize(r.error)));
   }
-  return h("article", { class: "panel" }, head,
-    h("dl", { class: "facts" },
-      fact("Commit", h("code", { title: r.commit_sha }, r.commit_sha.slice(0, 12))),
-      fact("License", licenseText(r)),
-      fact("Kept", fmt(r.kept) + " of " + fmt(r.entries) + " (" + size(r.kept_bytes) + ")"),
-      fact("Skipped", fmt(sum(r.skipped)))),
-    sieve(r.kept, r.skipped),
-    item.kept ? keptView(item.kept) : null,
-    item.skipped ? skippedView(item.skipped) : skipCounts(r.skipped));
+  if (r.status === "license_rejected") {
+    return h("article", { class: "repo" }, h("header", { class: "repo-head" }, name, h("span", { class: "chip" }, "Not allowed")),
+      h("p", { class: "problem" }, "Its license is " + licenseText(r) + ", which is not in your allowed list, so it was not cloned."));
+  }
+  const cut = sum(r.skipped);
+  return h("article", { class: "repo" },
+    h("header", { class: "repo-head" }, name, h("span", { class: "count" }, fmt(r.kept) + " of " + fmt(r.entries) + " kept")),
+    h("p", { class: "repo-meta" }, licenseText(r) + " license, commit ", h("code", { title: r.commit_sha }, r.commit_sha.slice(0, 12)),
+      ", " + size(r.kept_bytes) + " kept"),
+    sieve(r.kept, cut),
+    item.kept ? ledgerView(item.kept, item.skipped) : cutCounts(r.skipped));
 }
 
-function lazy(details, build) {
-  details.addEventListener("toggle", () => {
-    if (details.open && !details.dataset.built) {
-      details.dataset.built = "true";
-      details.append(build());
-    }
+function cutCounts(counts) {
+  const rows = config.rules.filter((r) => counts[r.id]).map((r) => h("li", null, h("code", null, r.id), " " + fmt(counts[r.id])));
+  return rows.length === 0 ? null : h("ul", { class: "cuts", "aria-label": "Cut files by rule" }, rows);
+}
+
+function ledgerView(kept, skipped) {
+  const reasons = Object.fromEntries(config.rules.map((r) => [r.id, r.reason]));
+  const entries = kept.map((f) => ({ path: f.path, file: f })).concat(skipped.map((s) => ({ path: s.path, skip: s })));
+  entries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const filters = [
+    { key: "all", label: "All " + fmt(entries.length), test: () => true },
+    { key: "kept", label: "Kept " + fmt(kept.length), test: (e) => !!e.file },
+    { key: "cut", label: "Cut " + fmt(skipped.length), test: (e) => !!e.skip },
+  ];
+  let filter = filters[0];
+  let limit = LEDGER_PAGE;
+  const body = h("tbody");
+  const more = h("button", { type: "button", class: "more" });
+  const buttons = filters.map((f) => h("button", { type: "button", "aria-pressed": String(f === filter), onclick: () => {
+    filter = f;
+    limit = LEDGER_PAGE;
+    for (const b of buttons) b.setAttribute("aria-pressed", String(b === buttons[filters.indexOf(f)]));
+    fill();
+  } }, f.label));
+  more.addEventListener("click", () => {
+    limit = Infinity;
+    fill();
   });
-  return details;
-}
-
-function keptView(files) {
-  return lazy(h("details", null, h("summary", null, "Kept files (" + fmt(files.length) + ")")), () => {
-    if (files.length === 0) return h("p", { class: "muted" }, "No file passed every rule.");
-    return h("div", { class: "table-wrap" }, h("table", null,
+  function fill() {
+    const shown = entries.filter(filter.test);
+    body.replaceChildren(...shown.slice(0, limit).map((e) => (e.file ? keptRow(e.file) : cutRow(e.skip, reasons))));
+    more.hidden = shown.length <= limit;
+    more.textContent = "Show all " + fmt(shown.length) + " files";
+  }
+  fill();
+  return h("div", { class: "ledger-block" },
+    h("div", { class: "filters", role: "group", "aria-label": "Show files" }, buttons),
+    h("div", { class: "ledger-wrap" }, h("table", { class: "ledger" },
       h("thead", null, h("tr", null,
-        h("th", { scope: "col" }, "Path"), h("th", { scope: "col" }, "Language"),
-        h("th", { scope: "col", class: "num" }, "Lines"), h("th", { scope: "col", class: "num" }, "Size"))),
-      h("tbody", null, files.map(keptRow))));
-  });
+        h("th", { scope: "col" }, "File"), h("th", { scope: "col", class: "col-lang" }, "Language"),
+        h("th", { scope: "col", class: "num col-num" }, "Lines"), h("th", { scope: "col", class: "num col-num" }, "Size"))),
+      body)),
+    more);
 }
 
 function keptRow(file) {
   const button = h("button", { type: "button", class: "path", "aria-expanded": "false" }, file.path);
-  const row = h("tr", { class: "file" },
-    h("td", null, button),
-    h("td", null, file.language || "unknown"),
+  const row = h("tr", { class: "kept" },
+    h("td", { class: "file" }, button),
+    h("td", { class: "lang" }, file.language || "unknown"),
     h("td", { class: "num" }, fmt(file.lines)),
     h("td", { class: "num" }, size(file.size_bytes)));
   let open = null;
-  row.addEventListener("click", () => {
+  button.addEventListener("click", () => {
     if (open) {
       open.remove();
       open = null;
     } else {
       open = h("tr", { class: "snippet" }, h("td", { colspan: 4 },
-        file.size_bytes > config.snippetBytes ? h("p", { class: "muted" }, "The first " + size(config.snippetBytes) + " of " + size(file.size_bytes) + ".") : null,
+        file.size_bytes > config.snippetBytes ? h("p", { class: "note" }, "The first " + size(config.snippetBytes) + " of " + size(file.size_bytes) + ".") : null,
         h("pre", null, h("code", null, file.snippet))));
       row.after(open);
     }
@@ -600,24 +640,11 @@ function keptRow(file) {
   return row;
 }
 
-function skippedView(skips) {
-  return lazy(h("details", null, h("summary", null, "Skipped files (" + fmt(skips.length) + "), by rule")), () => {
-    if (skips.length === 0) return h("p", { class: "muted" }, "No file was skipped.");
-    const groups = h("div", { class: "groups" });
-    for (const rule of config.rules) {
-      const own = skips.filter((s) => s.rule === rule.id);
-      if (own.length === 0) continue;
-      groups.append(lazy(h("details", { class: "group" },
-        h("summary", null, h("code", null, rule.id), h("span", { class: "count" }, fmt(own.length)), h("span", { class: "reason" }, rule.reason))),
-        () => h("ul", { class: "paths" }, own.map((s) => h("li", null, h("code", null, s.path), s.detail ? h("span", { class: "detail" }, s.detail) : null)))));
-    }
-    return groups;
-  });
-}
-
-function skipCounts(counts) {
-  const rows = config.rules.filter((r) => counts[r.id]).map((r) => h("li", null, h("code", null, r.id), " " + fmt(counts[r.id])));
-  return rows.length === 0 ? null : h("ul", { class: "skip-counts", "aria-label": "Skipped files by rule" }, rows);
+function cutRow(skip, reasons) {
+  return h("tr", { class: "cut" },
+    h("td", { class: "file" }, h("s", { class: "path-text" }, h("code", null, skip.path))),
+    h("td", { class: "margin", colspan: 3, title: capitalize(reasons[skip.rule] || "") },
+      h("code", null, skip.rule), skip.detail ? h("span", { class: "detail" }, skip.detail) : null));
 }
 
 $("form").addEventListener("submit", (event) => {
@@ -628,7 +655,7 @@ $("scrape").addEventListener("click", () => start("scrape"));
 $("cancel").addEventListener("click", async () => {
   if (!active) return;
   $("cancel").disabled = true;
-  $("cancel").textContent = "Cancelling...";
+  $("cancel").textContent = "Cancelling…";
   await api("/api/runs/" + active.id + "/cancel", { method: "POST" }).catch(() => {});
 });
 load();
@@ -643,65 +670,78 @@ export const UI_PAGE = `<!doctype html>
 <style>${STYLE}</style>
 </head>
 <body>
-<header class="top">
-  <div class="brand"><h1>repocurator</h1><span id="version" class="muted"></span></div>
-  <div id="auth" class="auth" role="status">Checking GitHub access...</div>
+<header class="masthead">
+  <h1>repocurator</h1>
+  <span id="version"></span>
+  <p id="auth" class="auth" role="status">Checking GitHub access&#8230;</p>
 </header>
-<main>
-  <form id="form" class="controls" novalidate>
+<main class="sheet">
+  <form id="form" class="intake" novalidate>
     <div class="field">
       <label for="repos">Repositories</label>
       <textarea id="repos" rows="8" spellcheck="false" autocomplete="off" aria-describedby="repos-hint errors-repos"
         placeholder="sindresorhus/slugify&#10;expressjs/express@4.x   # a branch or tag&#10;https://github.com/tj/commander.js"></textarea>
-      <p id="repos-hint" class="hint">One per line: owner/name, owner/name@ref, or a GitHub URL. # starts a comment.</p>
+      <p id="repos-hint" class="hint">One per line: owner/name, owner/name@ref, or a GitHub URL. Lines starting with # are ignored.</p>
       <ul id="errors-repos" class="errors"></ul>
     </div>
     <div class="actions">
-      <button type="submit" id="preview" class="primary" disabled>Preview</button>
-      <button type="button" id="scrape" disabled>Scrape</button>
-      <button type="button" id="cancel" hidden>Cancel run</button>
+      <button type="submit" id="preview" disabled>Preview</button>
+      <button type="button" id="scrape" disabled>Scrape and write</button>
+      <button type="button" id="cancel" hidden>Cancel</button>
     </div>
     <ul id="errors-general" class="errors" role="alert"></ul>
     <ul id="notes" class="notes" role="status"></ul>
-    <fieldset>
-      <legend>Output</legend>
-      <div class="field">
-        <label for="output">Dataset directory</label>
-        <input type="text" id="output" spellcheck="false" autocomplete="off" aria-describedby="output-hint errors-output">
-        <p id="output-hint" class="hint"></p>
-        <ul id="errors-output" class="errors"></ul>
+    <details class="drawer">
+      <summary>Output <span id="output-state" class="state"></span></summary>
+      <div class="drawer-body">
+        <div class="field">
+          <label for="output">Dataset folder</label>
+          <input type="text" id="output" spellcheck="false" autocomplete="off" aria-describedby="output-hint errors-output">
+          <p id="output-hint" class="hint"></p>
+          <ul id="errors-output" class="errors"></ul>
+        </div>
+        <div class="field">
+          <label for="format">Record format</label>
+          <select id="format" aria-describedby="errors-format"></select>
+          <ul id="errors-format" class="errors"></ul>
+        </div>
+        <div class="field">
+          <label for="shard-size">Largest file per shard</label>
+          <input type="text" id="shard-size" spellcheck="false" autocomplete="off" aria-describedby="shard-hint errors-shard-size">
+          <p id="shard-hint" class="hint">A size such as 256MiB. Bigger datasets are split across several files.</p>
+          <ul id="errors-shard-size" class="errors"></ul>
+        </div>
+        <div class="field">
+          <label for="license">Allowed licenses</label>
+          <input type="text" id="license" spellcheck="false" autocomplete="off" placeholder="mit, apache-2.0" aria-describedby="license-hint errors-license">
+          <p id="license-hint" class="hint">SPDX ids, comma separated. Leave empty to take every repo, unlicensed ones included.</p>
+          <ul id="errors-license" class="errors"></ul>
+        </div>
       </div>
-      <div class="field">
-        <label for="format">Record format</label>
-        <select id="format" aria-describedby="errors-format"></select>
-        <ul id="errors-format" class="errors"></ul>
+    </details>
+    <details class="drawer">
+      <summary>Rules <span id="rules-state" class="state"></span></summary>
+      <div class="drawer-body">
+        <p class="hint">They run in this order, and the first one that matches cuts the file. Rules marked always on keep every record valid UTF-8 text.</p>
+        <ul id="errors-rules" class="errors"></ul>
+        <ol id="rules" class="rules"></ol>
       </div>
-      <div class="field">
-        <label for="shard-size">Largest shard file</label>
-        <input type="text" id="shard-size" spellcheck="false" autocomplete="off" aria-describedby="errors-shard-size">
-        <ul id="errors-shard-size" class="errors"></ul>
-      </div>
-      <div class="field">
-        <label for="license">Allowed licenses</label>
-        <input type="text" id="license" spellcheck="false" autocomplete="off" placeholder="mit, apache-2.0" aria-describedby="license-hint errors-license">
-        <p id="license-hint" class="hint">SPDX ids, comma separated. Leave empty to admit every repo, unlicensed ones included.</p>
-        <ul id="errors-license" class="errors"></ul>
-      </div>
-    </fieldset>
-    <div class="rules-intro">
-      <h2>Rules, in the order they run</h2>
-      <p class="hint">Each file is skipped by the first rule that matches it. Rules marked always on keep the dataset valid UTF-8 text with bounded memory.</p>
-      <ul id="errors-rules" class="errors"></ul>
-    </div>
-    <div id="rules" class="controls"></div>
+    </details>
   </form>
-  <div class="results">
-    <section id="status" class="panel status" aria-live="polite">
-      <p>Nothing has run yet.</p>
-      <p class="muted">Paste repositories and choose Preview to see which files would be kept and which rule skips each of the rest. Nothing is written until you choose Scrape.</p>
-    </section>
-    <div id="body" class="results"></div>
-  </div>
+  <section class="proof" aria-label="Results">
+    <div id="status" aria-live="polite">
+      <div class="empty">
+        <p class="lead">Paste repositories, then preview what goes into the dataset.</p>
+        <p class="muted">Each repo comes back as a list of every file in it. Kept files are set in black. Cut files stay in the list, struck through, with the rule that removed them beside them. Nothing is written until you choose Scrape and write.</p>
+        <ul class="sample" aria-hidden="true">
+          <li><code>index.js</code><span class="muted">javascript, 162 lines</span></li>
+          <li><s><code>.npmrc</code></s><code>config-dotfile</code></li>
+          <li><code>readme.md</code><span class="muted">markdown, 316 lines</span></li>
+        </ul>
+      </div>
+    </div>
+    <div id="body"></div>
+  </section>
 </main>
 <script>${UI_SCRIPT}</script>
 </body>
