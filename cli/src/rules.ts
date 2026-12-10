@@ -41,7 +41,7 @@ export interface TextStageFacts extends TextFacts {
   readonly structuredData: boolean;
 }
 
-/** The most similar record kept earlier in this run, by estimated Jaccard similarity. */
+/** The most similar record kept earlier in this run, by exact Jaccard similarity of shingle sets. */
 export interface NearMatch {
   readonly id: RecordId;
   readonly similarity: number;
@@ -52,7 +52,7 @@ export interface CorpusFacts {
   /** The record that already kept this content in this run, if any. */
   readonly firstSeen: RecordId | null;
   /**
-   * Lazy, because the MinHash signature costs a pass over every token: a run with
+   * Lazy, because the fingerprint costs a pass over every token: a run with
    * near-duplicate disabled never computes one. Null for files too short to fingerprint.
    */
   readonly nearest: () => NearMatch | null;
@@ -261,12 +261,12 @@ export const RULES = [
     test: (f) => (f.firstSeen === null ? null : { detail: f.firstSeen }),
     reason: "exact duplicate of normalized content already kept earlier in this run" }),
   defineRule({ id: "near-duplicate", stage: "corpus", switchable: true,
-    params: { nearDuplicateThreshold: { kind: "ratio", default: 0.85, describe: "estimated Jaccard similarity at which a file counts as a near-duplicate" } },
+    params: { nearDuplicateThreshold: { kind: "ratio", default: 0.85, describe: "Jaccard similarity of 5-token shingle sets at which a file counts as a near-duplicate" } },
     test: (f, p) => {
       const match = f.nearest();
       return match !== null && match.similarity >= p.nearDuplicateThreshold ? { detail: match.id } : null;
     },
-    reason: "near-duplicate of a record kept earlier in this run, by MinHash over 5-token shingles; files under 20 tokens are only checked for exact duplicates" }),
+    reason: "near-duplicate of a record kept earlier in this run: MinHash finds candidates, exact Jaccard over 5-token shingles decides; files under 20 tokens are only checked for exact duplicates" }),
 ] as const;
 
 type AnyRule = (typeof RULES)[number];

@@ -1,8 +1,9 @@
-// Near-duplicate detection: MinHash signatures over word-token shingles, and an LSH index
-// that finds candidates without comparing every pair. Deterministic: fixed seeds, and ties
-// go to the record kept first, so the same inputs always give the same verdicts.
+// Near-duplicate detection: MinHash signatures over word-token shingles, an LSH index that
+// finds candidates without comparing every pair, and an exact Jaccard check of each
+// candidate's shingle set, so the verdict never rests on the estimate. Deterministic: fixed
+// seeds, and ties go to the record kept first, so the same inputs always give the same verdicts.
 
-/** Hashes per signature. The similarity estimate's standard error is about 0.03 near 0.85. */
+/** Hashes per signature. They only pick candidates: verdicts use the exact shingle sets. */
 export const PERMUTATIONS = 128;
 /** BANDS * ROWS === PERMUTATIONS. Two files become candidates when one band matches exactly. */
 const BANDS = 16;
@@ -15,6 +16,13 @@ export const MIN_TOKENS = 20;
 const TOKEN = /[\p{L}\p{N}_]+/gu;
 
 export type Signature = Uint32Array;
+
+/** What the index keeps per record: the signature for LSH, the shingle set for the exact check. */
+export interface Fingerprint {
+  readonly signature: Signature;
+  /** Distinct 32-bit shingle hashes, sorted ascending. */
+  readonly shingles: Uint32Array;
+}
 
 /** One 32-bit seed per permutation, from splitmix32 with a fixed start, so every run agrees. */
 const SEEDS: Uint32Array = (() => {
@@ -48,21 +56,50 @@ function hashToken(token: string): number {
  * Lowercased word tokens, so formatting, punctuation and comment markers do not change the
  * fingerprint. Null when the file has fewer than MIN_TOKENS tokens.
  */
-export function minhashSignature(content: string): Signature | null {
+export function fingerprint(content: string): Fingerprint | null {
   const tokens: number[] = [];
   for (const match of content.toLowerCase().matchAll(TOKEN)) tokens.push(hashToken(match[0]));
   if (tokens.length < MIN_TOKENS) return null;
 
-  const signature = new Uint32Array(PERMUTATIONS).fill(0xffffffff);
-  for (let start = 0; start + SHINGLE <= tokens.length; start++) {
+  const all = new Uint32Array(tokens.length - SHINGLE + 1);
+  for (let start = 0; start < all.length; start++) {
     let shingle = 0x811c9dc5;
     for (let k = 0; k < SHINGLE; k++) shingle = Math.imul(shingle ^ tokens[start + k]!, 0x01000193);
+    all[start] = shingle >>> 0;
+  }
+  all.sort();
+  let distinct = 0;
+  for (let i = 0; i < all.length; i++) if (i === 0 || all[i] !== all[i - 1]) all[distinct++] = all[i]!;
+  const shingles = all.slice(0, distinct);
+
+  const signature = new Uint32Array(PERMUTATIONS).fill(0xffffffff);
+  for (const shingle of shingles) {
     for (let p = 0; p < PERMUTATIONS; p++) {
       const value = fmix32(shingle ^ SEEDS[p]!);
       if (value < signature[p]!) signature[p] = value;
     }
   }
-  return signature;
+  return { signature, shingles };
+}
+
+/** |A ∩ B| / |A ∪ B| of two sorted distinct shingle sets, by one merge pass. */
+export function exactJaccard(a: Uint32Array, b: Uint32Array): number {
+  let i = 0;
+  let j = 0;
+  let shared = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      shared++;
+      i++;
+      j++;
+    } else if (a[i]! < b[j]!) {
+      i++;
+    } else {
+      j++;
+    }
+  }
+  const union = a.length + b.length - shared;
+  return union === 0 ? 0 : shared / union;
 }
 
 /** Share of positions where the two signatures agree: an unbiased estimate of Jaccard similarity. */
@@ -79,41 +116,47 @@ function bandKey(signature: Signature, band: number): number {
 }
 
 /**
- * Signatures of kept records, bucketed by band. With 16 bands of 8 rows, a pair at
- * similarity 0.85 becomes a candidate 99% of the time, 0.75 about 81%, and 0.5 under 7%.
- * Memory is about 0.6 KiB per indexed record.
+ * Kept records, bucketed by signature band. With 16 bands of 8 rows, a pair at similarity
+ * 0.85 becomes a candidate 99% of the time, 0.75 about 81%, and 0.5 under 7%. Each candidate
+ * is then scored by exact Jaccard. Memory is 4 bytes per distinct shingle of each indexed
+ * record, plus about 0.1 KiB of bucket entries.
  */
 export class NearDuplicateIndex<Id> {
   private readonly ids: Id[] = [];
-  private readonly signatures: Signature[] = [];
+  private readonly shingleSets: Uint32Array[] = [];
   private readonly buckets: Map<number, number[]>[] = Array.from({ length: BANDS }, () => new Map());
 
   get size(): number {
     return this.ids.length;
   }
 
-  add(signature: Signature, id: Id): void {
+  /** Bytes held by indexed shingle sets, for reporting memory use. */
+  get shingleBytes(): number {
+    return this.shingleSets.reduce((sum, set) => sum + set.byteLength, 0);
+  }
+
+  add(print: Fingerprint, id: Id): void {
     const index = this.ids.length;
     this.ids.push(id);
-    this.signatures.push(signature);
+    this.shingleSets.push(print.shingles);
     for (let band = 0; band < BANDS; band++) {
-      const key = bandKey(signature, band);
+      const key = bandKey(print.signature, band);
       const bucket = this.buckets[band]!.get(key);
       if (bucket === undefined) this.buckets[band]!.set(key, [index]);
       else bucket.push(index);
     }
   }
 
-  /** The most similar indexed signature among the LSH candidates; the earliest wins a tie. */
-  nearest(signature: Signature): { readonly id: Id; readonly similarity: number } | null {
+  /** The LSH candidate with the highest exact Jaccard similarity; the earliest wins a tie. */
+  nearest(print: Fingerprint): { readonly id: Id; readonly similarity: number } | null {
     const candidates = new Set<number>();
     for (let band = 0; band < BANDS; band++) {
-      for (const index of this.buckets[band]!.get(bandKey(signature, band)) ?? []) candidates.add(index);
+      for (const index of this.buckets[band]!.get(bandKey(print.signature, band)) ?? []) candidates.add(index);
     }
     let best = -1;
     let bestSimilarity = -1;
     for (const index of candidates) {
-      const similarity = estimateJaccard(signature, this.signatures[index]!);
+      const similarity = exactJaccard(print.shingles, this.shingleSets[index]!);
       if (similarity > bestSimilarity || (similarity === bestSimilarity && index < best)) {
         best = index;
         bestSimilarity = similarity;
