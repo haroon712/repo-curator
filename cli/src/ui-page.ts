@@ -127,6 +127,13 @@ details.drawer > summary .state { flex: 1; overflow: hidden; color: var(--graphi
 .key.kept::before { background: var(--ink); }
 .key.cut::before { background: var(--hatch); }
 
+.advisories { position: relative; display: grid; gap: 12px; margin-bottom: 26px; padding: 22px 18px 18px; border: 1.5px solid var(--ink); }
+.advisories::before { content: ""; position: absolute; top: -1.5px; left: -1.5px; right: -1.5px; height: 8px; background: var(--hatch); border-bottom: 1.5px solid var(--ink); transform-origin: left; }
+.advisories h3 { font-size: 17px; font-weight: 700; font-stretch: 90%; }
+.advisories ul { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.advisories li { display: grid; gap: 6px; padding-left: 14px; border-left: 3px solid var(--ink); max-width: 75ch; }
+.advisory-repos { color: var(--graphite); font-size: 13.5px; overflow-wrap: anywhere; }
+.advisory-fix { position: relative; justify-self: start; min-height: 38px; padding: 6px 14px; font-size: 14px; font-weight: 600; border: 1.5px solid var(--ink); border-radius: 0; cursor: pointer; transition: color 200ms var(--ease); }
 .repo, .written { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 25px 0 28px; }
 .repo::before, .written::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--ink); transform-origin: left; }
 .reveal { opacity: 0; transform: translateY(18px); transition: opacity 560ms var(--ease) 120ms, transform 560ms var(--ease) 120ms; }
@@ -236,6 +243,7 @@ const plural = (n, one, many) => fmt(n) + " " + (n === 1 ? one : many);
 const STAGE_NAMES = { dir: "Folders", entry: "File names and sizes", bytes: "Raw bytes", text: "File contents", corpus: "Across the whole run" };
 const LEDGER_PAGE = 300;
 const ANIMATED_ROWS = 60;
+const PERMISSIVE_LICENSES = ["mit", "apache-2.0", "bsd-2-clause", "bsd-3-clause", "isc"];
 const EASE = "cubic-bezier(0.2, 0.7, 0.2, 1)";
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const revealer = !reducedMotion && "IntersectionObserver" in window
@@ -614,6 +622,11 @@ function licenseText(result) {
   return result.license_status === "none" ? "none" : "unrecognized";
 }
 
+function licenseLabel(result) {
+  if (result.license) return result.license + " license";
+  return result.license_status === "none" ? "No license" : "Unidentified license";
+}
+
 function showResult(result) {
   const repos = result.mode === "preview" ? result.repos : result.repos.map((r) => ({ result: r, kept: null, skipped: null }));
   $("status").classList.remove("live-update");
@@ -622,6 +635,7 @@ function showResult(result) {
     : "Scrape finished and written to " + result.dir + "."));
   $("body").replaceChildren(
     totalsView(result.totals),
+    ...(result.advisories && result.advisories.length > 0 ? [advisoriesView(result.advisories)] : []),
     ...(result.mode === "scrape" ? [writtenView(result)] : []),
     ...repos.map(repoView),
   );
@@ -631,7 +645,9 @@ function showResult(result) {
 function totalsView(t) {
   const skipped = sum(t.skipped);
   const unread = [];
-  if (t.repos_license_rejected > 0) unread.push(plural(t.repos_license_rejected, "repo", "repos") + " refused for its license");
+  if (t.repos_license_rejected > 0) {
+    unread.push(t.repos_license_rejected === 1 ? "1 repo refused for its license" : fmt(t.repos_license_rejected) + " repos refused for their licenses");
+  }
   if (t.repos_failed > 0) unread.push(plural(t.repos_failed, "repo", "repos") + " failed");
   return h("section", { class: "totals", "aria-label": "Totals" },
     h("p", { class: "lead" }, "Kept " + fmt(t.records) + " of " + plural(t.entries, "file", "files") + " (" + size(t.record_bytes) +
@@ -650,6 +666,25 @@ function sieve(kept, cut) {
       return segment;
     })),
     h("figcaption", null, parts.map((p) => h("span", { class: "key " + p.tone }, p.label + " " + fmt(p.count)))));
+}
+
+function advisoriesView(advisories) {
+  return h("section", { class: "advisories", "aria-label": "Licenses to check" },
+    h("h3", null, "Check these licenses before you publish"),
+    h("ul", null, advisories.map((a) => h("li", null,
+      h("p", null, a.message),
+      h("p", { class: "advisory-repos" }, a.repos.map((repo, i) => [i > 0 ? ", " : "", h("code", null, repo)])),
+      a.kind === "unlicensed" ? h("button", { type: "button", class: "advisory-fix wipe", onclick: allowPermissive }, "Keep only permissive licenses") : null))));
+}
+
+function allowPermissive() {
+  $("license").value = PERMISSIVE_LICENSES.join(", ");
+  summarizeOutput();
+  const drawer = $("license").closest("details");
+  if (drawer) drawer.open = true;
+  $("license").scrollIntoView({ block: "center" });
+  $("license").focus();
+  showNotes(["Allowed licenses is now " + PERMISSIVE_LICENSES.join(", ") + ". Preview again to see what that leaves out."]);
 }
 
 function writtenView(result) {
@@ -677,7 +712,7 @@ function repoView(item) {
   const cut = sum(r.skipped);
   return h("article", { class: "repo" },
     h("header", { class: "repo-head" }, name, h("span", { class: "count" }, fmt(r.kept) + " of " + fmt(r.entries) + " kept")),
-    h("p", { class: "repo-meta" }, licenseText(r) + " license, commit ", h("code", { title: r.commit_sha }, r.commit_sha.slice(0, 12)),
+    h("p", { class: "repo-meta" }, licenseLabel(r) + ", commit ", h("code", { title: r.commit_sha }, r.commit_sha.slice(0, 12)),
       ", " + size(r.kept_bytes) + " kept"),
     sieve(r.kept, cut),
     item.kept ? ledgerView(item.kept, item.skipped) : cutCounts(r.skipped));

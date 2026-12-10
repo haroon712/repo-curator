@@ -155,6 +155,7 @@ test("a preview reports exactly what a scrape keeps and skips, and writes nothin
   assert.deepEqual(repo.kept.map((f: any) => f.path), EXPECTED_ORDER);
   assert.equal(repo.kept.find((f: any) => f.path === "bom.txt").snippet, "hello from a file with a byte order mark\n");
   assert.equal(done.data.totals.records, EXPECTED_ORDER.length);
+  assert.deepEqual(done.data.advisories, [], "an MIT repo raises no license advisory");
 
   assert.deepEqual(await fs.readdir(root), before, "no output directory, no clone left behind");
 });

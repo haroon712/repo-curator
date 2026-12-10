@@ -13,7 +13,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { runCuration, type ProgressEvent, type RunPlan } from "./curate.ts";
-import { OUTPUT_FORMATS, type OutputSummary, type RepoResult, type ToolInfo, type Totals } from "./dataset.ts";
+import { OUTPUT_FORMATS, licenseAdvisories, type LicenseAdvisory, type OutputSummary, type RepoResult, type ToolInfo, type Totals } from "./dataset.ts";
 import type { Git } from "./git.ts";
 import type { GitHubClient } from "./github.ts";
 import { SNIPPET_BYTES, createPreviewSink, type PreviewRepo } from "./preview-sink.ts";
@@ -51,8 +51,11 @@ type RunRequest =
   | { readonly mode: "scrape"; readonly plan: RunPlan; readonly dir: string };
 
 export type RunResult =
-  | { readonly mode: "preview"; readonly totals: Totals; readonly repos: readonly PreviewRepo[] }
-  | { readonly mode: "scrape"; readonly dir: string; readonly totals: Totals; readonly repos: readonly RepoResult[]; readonly output: OutputSummary };
+  | { readonly mode: "preview"; readonly totals: Totals; readonly advisories: readonly LicenseAdvisory[]; readonly repos: readonly PreviewRepo[] }
+  | {
+      readonly mode: "scrape"; readonly dir: string; readonly totals: Totals; readonly advisories: readonly LicenseAdvisory[];
+      readonly repos: readonly RepoResult[]; readonly output: OutputSummary;
+    };
 
 /** One run's stream. Exactly one terminal event, `done`, `failed` or `cancelled`, ends it. */
 export type RunEvent =
@@ -113,11 +116,14 @@ async function execute(request: RunRequest, deps: UiDeps, signal: AbortSignal, o
   if (request.mode === "preview") {
     const sink = createPreviewSink(plan.format);
     const manifest = await runCuration({ ...curation, sink });
-    return { mode: "preview", totals: manifest.totals, repos: sink.repos(manifest.repos) };
+    return { mode: "preview", totals: manifest.totals, advisories: licenseAdvisories(manifest.repos), repos: sink.repos(manifest.repos) };
   }
   const sink = await openShardSink({ dir: request.dir, format: plan.format, shardBytes: plan.shardBytes });
   const manifest = await runCuration({ ...curation, sink });
-  return { mode: "scrape", dir: request.dir, totals: manifest.totals, repos: manifest.repos, output: manifest.output };
+  return {
+    mode: "scrape", dir: request.dir, totals: manifest.totals, advisories: licenseAdvisories(manifest.repos),
+    repos: manifest.repos, output: manifest.output,
+  };
 }
 
 const SECURITY_HEADERS = {
