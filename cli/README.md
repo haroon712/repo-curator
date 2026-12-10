@@ -1,6 +1,6 @@
 # repocurator
 
-`repocurator` turns public GitHub repositories into a dataset you can publish without cleaning it by hand. Every record carries the repo, commit, path, and SPDX license it came from. Named rules drop lockfiles, vendored code, build output, binaries, minified bundles, credentials, and exact duplicates. Every run writes a `manifest.json` that accounts for every file in every repo, plus a skip ledger that says why each dropped file was dropped.
+`repocurator` turns public GitHub repositories into a dataset you can publish without cleaning it by hand. Every record carries the repo, commit, path, and SPDX license it came from. Named rules drop lockfiles, vendored code, build output, binaries, minified bundles, credentials, data files, embedded blobs, and exact and near duplicates. Every run writes a `manifest.json` that accounts for every file in every repo, plus a skip ledger that says why each dropped file was dropped.
 
 ## Requirements
 
@@ -61,6 +61,11 @@ tj/commander.js@v12.1.0 # pinned to a tag
 | `--max-line-length <int>` | `1000` | Threshold of the `max-line-length` rule. |
 | `--max-avg-line-length <int>` | `100` | Threshold of the `avg-line-length` rule. |
 | `--min-alnum-share <ratio>` | `0.25` | Threshold of the `min-alnum-share` rule. |
+| `--max-data-file-bytes <bytes>` | `32KiB` | Threshold of the `data-file` rule for JSON, XML, YAML and TOML. |
+| `--max-encoded-run <int>` | `256` | Threshold of the `encoded-blob` rule. |
+| `--max-repeated-line-share <ratio>` | `0.75` | Threshold of the `repeated-lines` rule. |
+| `--max-literal-line-share <ratio>` | `0.8` | Threshold of the `literal-lines` rule. |
+| `--near-duplicate-threshold <ratio>` | `0.85` | Threshold of the `near-duplicate` rule. |
 
 Sizes accept a plain byte count or a `KiB`, `MiB`, `GiB`, `KB`, `MB`, or `GB` suffix.
 
@@ -161,7 +166,7 @@ The skip ledger, `skipped-<hash>.jsonl`, has one line per skipped entry:
 {"repo":"acme/app","path":"config.js","rule":"secret","detail":"aws-access-key-id"}
 ```
 
-`detail` is present only for some rules. It names the secret detector, the entry kind for `not-regular-file`, or the `id` of the earlier record a `duplicate` matched. It never contains a matched value.
+`detail` is present only for some rules. It names the secret detector, the entry kind for `not-regular-file`, the data-file kind (`data-format` or `large-structured`), or the `id` of the earlier record a `duplicate` or `near-duplicate` matched. It never contains a matched value.
 
 ## Rules
 
@@ -171,7 +176,7 @@ Each file gets exactly one outcome. Rules run by stage, cheapest first, and in t
 - `entry` rules see the path, the entry kind, and the blob size from git, before any read.
 - `bytes` rules see the result of one read, which `max-file-bytes` bounds.
 - `text` rules see the decoded, normalized text.
-- `corpus` rules see the content hash and whether an earlier record in this run already kept it.
+- `corpus` rules see the content hash, whether an earlier record in this run already kept it, and the most similar earlier record.
 
 | Stage | Rule | Can disable | Flag (default) | Reason |
 | --- | --- | --- | --- | --- |
@@ -180,6 +185,7 @@ Each file gets exactly one outcome. Rules run by stage, cheapest first, and in t
 | dir | `build-output-dir` | yes | | build or coverage output directory |
 | dir | `vendored-dir` | yes | | vendored third-party code, which carries its own provenance and license |
 | dir | `ide-dir` | yes | | editor or IDE workspace directory |
+| dir | `fixture-dir` | yes | | test fixtures, test data, or snapshot directory: inputs and recorded outputs, not code |
 | entry | `not-regular-file` | no | | symlink, submodule, or a path that is not valid UTF-8; never followed |
 | entry | `env-file` | yes | | environment file, likely to hold credentials |
 | entry | `lockfile` | yes | | package manager lockfile |
@@ -188,6 +194,7 @@ Each file gets exactly one outcome. Rules run by stage, cheapest first, and in t
 | entry | `config-dotfile` | yes | | tool or editor dotfile (.editorconfig, .npmrc, .gitattributes, ...) |
 | entry | `minified-name` | yes | | minified bundle or source map, by file name |
 | entry | `generated-name` | yes | | generated code, by file name (protobuf, dart codegen, designer files) |
+| entry | `data-file` | yes | `--max-data-file-bytes 32KiB` | data rather than code: a data format (CSV, SVG, notebook, snapshot), or JSON, XML, YAML or TOML over the size limit |
 | entry | `max-file-bytes` | no | `--max-file-bytes 1MiB` | file larger than the size limit; this bound keeps memory at one file |
 | bytes | `unreadable` | no | | the blob could not be read |
 | bytes | `binary` | no | | binary content (a NUL byte, or mostly control bytes, in the first 8 KiB) |
@@ -198,13 +205,27 @@ Each file gets exactly one outcome. Rules run by stage, cheapest first, and in t
 | text | `max-line-length` | yes | `--max-line-length 1000` | a very long line suggests minified code or embedded data; prose files are exempt |
 | text | `avg-line-length` | yes | `--max-avg-line-length 100` | long average lines suggest data or machine output rather than code; prose files are exempt |
 | text | `min-alnum-share` | yes | `--min-alnum-share 0.25` | few letters or digits suggests encoded blobs, ASCII art, or tables |
+| text | `encoded-blob` | yes | `--max-encoded-run 256` | an unbroken run of base64 or hex characters is an inlined image, font, or binary; prose files are not exempt |
+| text | `repeated-lines` | yes | `--max-repeated-line-share 0.75` | most lines repeat earlier ones: logs, tables, or machine-written sequences; files under 10 lines are exempt |
+| text | `literal-lines` | yes | `--max-literal-line-share 0.8` | most lines are only numbers, strings and commas: an embedded table or byte array in a code file; prose, JSON, YAML, TOML and XML are exempt |
 | corpus | `duplicate` | yes | | exact duplicate of normalized content already kept earlier in this run |
+| corpus | `near-duplicate` | yes | `--near-duplicate-threshold 0.85` | near-duplicate of a record kept earlier in this run, by MinHash over 5-token shingles; files under 20 tokens are only checked for exact duplicates |
 
 The `secret` detectors are `aws-access-key-id`, `github-token`, `private-key-block`, `slack-token`, and `generic-api-key`.
 
 Prose files are those whose language is `markdown`, `text`, `restructuredtext` or `asciidoc`. That includes `LICENSE`, `COPYING`, `NOTICE`, `AUTHORS` and extensionless `README` files. Docs and licenses often keep each paragraph on one line, so the two line-length rules skip them. The other rules still apply.
 
 The five rules you cannot disable protect the dataset itself. `max-file-bytes` keeps memory bounded by one file. `unreadable`, `binary`, and `invalid-utf8` guarantee that `content` is real UTF-8 text. `not-regular-file` means symlinks are never followed. You can still tune `--max-file-bytes`.
+
+`data-file` drops data formats such as `.csv`, `.svg`, `.ipynb` and `.snap` at any size. JSON, XML, YAML and TOML are kept while small, because `package.json`, `tsconfig.json` and CI workflows are code-adjacent config. Over `--max-data-file-bytes` they are usually fixtures, translations or API dumps.
+
+`repeated-lines` compares trimmed lines and ignores lines under 8 characters, so `}` and `end` never count as repeats. `literal-lines` counts a line as a literal when it holds only numbers, quoted strings and `, ; : ( ) [ ] { }`, such as `0x1f, 0x8b, 0x08,`. The defaults are high on purpose. Test files with repeated setup lines and hand-written lookup tables, such as an HTTP status code map, measure around 50% to 65% and are kept. Embedded byte arrays and machine-written logs measure above 85%.
+
+### Near-duplicates
+
+`near-duplicate` catches forks, vendored copies and files edited by a few lines, which exact hashing misses. Each kept file gets a MinHash signature of 128 hashes over its lowercased word tokens, taken five at a time. Whitespace, punctuation and case do not change the signature. An LSH index of 16 bands of 8 rows finds candidates without comparing every pair. A pair at similarity 0.85 becomes a candidate 99% of the time, and a pair at 0.75 about 81% of the time. Thresholds below about 0.75 therefore miss some pairs.
+
+Like `duplicate`, the index spans the run, so the first repo in batch order keeps the file and later copies point at its `id`. Similarity is measured on sets of shingles, so a file that repeats another file's text, even many times over, counts as its near-duplicate. The index holds about 0.6 KiB per kept record. A run with `--disable near-duplicate` computes no signatures.
 
 `bin/` is deliberately not a build-output directory, because Node and Ruby packages keep hand-written entry scripts there. Files that are not valid UTF-8, such as Latin-1 text, are skipped and counted rather than guessed at.
 
@@ -250,7 +271,7 @@ npm run build
 
 The tests run the TypeScript sources directly with Node's built-in type stripping, so they need Node 22.18 or later. They need `git` but no network. The end-to-end test builds a bare repo in a temp directory, clones it over `file://`, and uses a fake GitHub client.
 
-The source is thirteen files in `src/`. `types.ts`, `rules.ts`, `text.ts`, `dataset.ts`, `curate.ts`, and `preview-sink.ts` never touch the filesystem, the network, or child processes. `tests/architecture.test.ts` fails if one of them starts to.
+The source is fourteen files in `src/`. `types.ts`, `rules.ts`, `text.ts`, `minhash.ts`, `dataset.ts`, `curate.ts`, and `preview-sink.ts` never touch the filesystem, the network, or child processes. `tests/architecture.test.ts` fails if one of them starts to.
 
 ## License
 
