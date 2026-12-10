@@ -110,6 +110,14 @@ export function isProse(path: RelPath): boolean {
   return language !== null && PROSE_LANGUAGES.has(language);
 }
 
+const STRUCTURED_DATA_LANGUAGES: ReadonlySet<string> = new Set(["json", "yaml", "toml", "xml"]);
+
+/** Config and data formats, where every line being a literal is the normal shape. */
+export function isStructuredData(path: RelPath): boolean {
+  const language = inferLanguage(path);
+  return language !== null && STRUCTURED_DATA_LANGUAGES.has(language);
+}
+
 export interface ToolInfo {
   readonly name: "repocurator";
   /** Read from package.json at startup. */

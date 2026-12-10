@@ -2,7 +2,7 @@
 // git.ts, github.ts and shard-sink.ts implement the ports, and tests use in-memory ones.
 
 import {
-  MANIFEST_SCHEMA_VERSION, isProse, makeRecord, sumSkips, totalsOf,
+  MANIFEST_SCHEMA_VERSION, isProse, isStructuredData, makeRecord, sumSkips, totalsOf,
   type DatasetRecord, type LicenseStatus, type Manifest, type OutputFormat, type OutputSummary,
   type PlanDescription, type RepoResult, type SkipEntry, type ToolInfo,
 } from "./dataset.ts";
@@ -10,6 +10,7 @@ import {
   compileRules, describeFilter, firstHit,
   type BytesFacts, type CompiledRules, type FilterConfig, type RuleId, type Verdict,
 } from "./rules.ts";
+import { NearDuplicateIndex, minhashSignature, type Signature } from "./minhash.ts";
 import { inspectBytes, measureText, sha256Utf8, type TextFacts } from "./text.ts";
 import {
   compareCodepoints, spdxKey,
@@ -114,7 +115,7 @@ export interface CurationRun {
  * past that (sink I/O, abort) aborts the sink and rethrows.
  */
 export async function runCuration(run: CurationRun): Promise<Manifest> {
-  const ctx: RunContext = { run, rules: compileRules(run.plan.filter), firstKept: new Map() };
+  const ctx: RunContext = { run, rules: compileRules(run.plan.filter), firstKept: new Map(), nearIndex: new NearDuplicateIndex() };
   const results: RepoResult[] = [];
   try {
     for await (const candidate of run.source) {
@@ -154,6 +155,8 @@ interface RunContext {
    * curateSnapshot, so "first occurrence" means batch order, then code point path order.
    */
   readonly firstKept: Map<Sha256Hex, RecordId>;
+  /** MinHash signatures of kept records, in the same order. Empty when near-duplicate is disabled. */
+  readonly nearIndex: NearDuplicateIndex<RecordId>;
 }
 
 async function curateCandidate(candidate: RepoCandidate, ctx: RunContext): Promise<RepoResult> {
@@ -182,7 +185,7 @@ async function curateCandidate(candidate: RepoCandidate, ctx: RunContext): Promi
 
 /** Every entry gets exactly one outcome, in code point path order. Memory holds one file at a time. */
 async function curateSnapshot(meta: RepoMeta, requested: RepoRef, snapshot: Snapshot, ctx: RunContext): Promise<RepoResult> {
-  const { run, rules, firstKept } = ctx;
+  const { run, rules, firstKept, nearIndex } = ctx;
   const repo = meta.fullName;
   const license = licenseFields(meta.license);
   const dirVerdict = dirVerdicts(rules);
@@ -192,7 +195,7 @@ async function curateSnapshot(meta: RepoMeta, requested: RepoRef, snapshot: Snap
   let keptBytes = 0;
   for (const entry of entries) {
     run.signal?.throwIfAborted();
-    const outcome = await classify(entry, snapshot.tree, rules, dirVerdict, firstKept);
+    const outcome = await classify(entry, snapshot.tree, rules, dirVerdict, firstKept, nearIndex);
     if ("ruleId" in outcome) {
       skipped[outcome.ruleId] = (skipped[outcome.ruleId] ?? 0) + 1;
       const { detail } = outcome.hit;
@@ -202,6 +205,7 @@ async function curateSnapshot(meta: RepoMeta, requested: RepoRef, snapshot: Snap
     }
     const record = makeRecord({ repo, commitSha: snapshot.commitSha, path: entry.path, license: license.license, text: outcome.text, sha256: outcome.sha256 });
     firstKept.set(outcome.sha256, record.id);
+    if (outcome.signature !== null) nearIndex.add(outcome.signature, record.id);
     kept++;
     keptBytes += record.size_bytes;
     await run.sink.append(record);
@@ -219,7 +223,10 @@ async function curateSnapshot(meta: RepoMeta, requested: RepoRef, snapshot: Snap
   };
 }
 
-type Classification = Verdict | { readonly text: TextFacts; readonly sha256: Sha256Hex };
+type Classification =
+  | Verdict
+  /** `signature` is null when no corpus rule asked for one, or the file is too short to fingerprint. */
+  | { readonly text: TextFacts; readonly sha256: Sha256Hex; readonly signature: Signature | null };
 
 async function classify(
   entry: TreeEntry,
@@ -227,6 +234,7 @@ async function classify(
   rules: CompiledRules,
   dirVerdict: (path: RelPath) => Verdict | null,
   firstKept: ReadonlyMap<Sha256Hex, RecordId>,
+  nearIndex: NearDuplicateIndex<RecordId>,
 ): Promise<Classification> {
   const listed = dirVerdict(entry.path) ?? firstHit(rules, "entry", entryFacts(entry));
   if (listed !== null) return listed;
@@ -242,12 +250,18 @@ async function classify(
 
   // Non-null: unreadable, binary and invalid-utf8 are not switchable, so one of them hit otherwise.
   const text = measureText(bytes.text!);
-  const textual = firstHit(rules, "text", { ...text, prose: isProse(entry.path) });
+  const textual = firstHit(rules, "text", { ...text, prose: isProse(entry.path), structuredData: isStructuredData(entry.path) });
   if (textual !== null) return textual;
 
   const sha256 = sha256Utf8(text.content);
-  const corpus = firstHit(rules, "corpus", { sha256, firstSeen: firstKept.get(sha256) ?? null });
-  return corpus ?? { text, sha256 };
+  // Computed on first use, so a run without near-duplicate never fingerprints a file.
+  let signature: Signature | null | undefined;
+  const nearest = () => {
+    if (signature === undefined) signature = minhashSignature(text.content);
+    return signature === null ? null : nearIndex.nearest(signature);
+  };
+  const corpus = firstHit(rules, "corpus", { sha256, firstSeen: firstKept.get(sha256) ?? null, nearest });
+  return corpus ?? { text, sha256, signature: signature ?? null };
 }
 
 /**

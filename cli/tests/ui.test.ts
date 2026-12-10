@@ -127,10 +127,15 @@ test("/api/config describes every rule and parameter the page builds its form fr
   assert.deepEqual(
     config.rules.flatMap((r: any) => r.params.map((p: any) => [r.id, p.flag, p.kind, p.default])),
     [
+      ["data-file", "--max-data-file-bytes", "bytes", "32KiB"],
       ["max-file-bytes", "--max-file-bytes", "bytes", "1MiB"],
       ["max-line-length", "--max-line-length", "int", "1000"],
       ["avg-line-length", "--max-avg-line-length", "int", "100"],
       ["min-alnum-share", "--min-alnum-share", "ratio", "0.25"],
+      ["encoded-blob", "--max-encoded-run", "int", "256"],
+      ["repeated-lines", "--max-repeated-line-share", "ratio", "0.75"],
+      ["literal-lines", "--max-literal-line-share", "ratio", "0.8"],
+      ["near-duplicate", "--near-duplicate-threshold", "ratio", "0.85"],
     ],
   );
   assert.equal(config.rules.flatMap((r: any) => r.params).length, PARAM_FLAGS.length);
