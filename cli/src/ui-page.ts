@@ -816,12 +816,26 @@ for (const drawer of document.querySelectorAll("details.drawer")) setupDrawer(dr
 load();
 `;
 
+/**
+ * The tab icon: a proof sheet with a heavy rule, two kept rows in ink, and one cut row in
+ * grey with a strike through it. Plain shapes on a 32-unit grid, so it stays crisp at 16px.
+ */
+export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<rect x="1.5" y="1.5" width="29" height="29" rx="3" fill="#ffffff" stroke="#000000" stroke-width="3"/>
+<rect x="7" y="8" width="18" height="4" fill="#000000"/>
+<rect x="7" y="14" width="12" height="4" fill="#000000"/>
+<rect x="7" y="20" width="15" height="4" fill="#a3a3a3"/>
+<rect x="5" y="21" width="21" height="2" fill="#000000"/>
+</svg>
+`;
+
 export const UI_PAGE = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>repocurator</title>
+<title>repocurator | Scraper for all </title> 
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <style>${STYLE}</style>
 </head>
 <body>

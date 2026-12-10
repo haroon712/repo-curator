@@ -21,7 +21,7 @@ import { PARAM_FLAGS, STAGES, defaultFilterConfig, describeFilter, formatBytes, 
 import { EXIT_USAGE, SCRAPE_DEFAULTS, githubSource, planFromFlags, stderrLog, type Log, type ScrapeFlags } from "./scrape.ts";
 import { openShardSink } from "./shard-sink.ts";
 import type { Result } from "./types.ts";
-import { UI_PAGE, UI_SCRIPT } from "./ui-page.ts";
+import { FAVICON_SVG, UI_PAGE, UI_SCRIPT } from "./ui-page.ts";
 
 export const DEFAULT_UI_PORT = 4173;
 export const TOKEN_HEADER = "x-repocurator-token";
@@ -138,6 +138,7 @@ const PAGE_CSP = [
   `script-src 'sha256-${createHash("sha256").update(UI_SCRIPT, "utf8").digest("base64")}'`,
   "style-src 'unsafe-inline'",
   "connect-src 'self'",
+  "img-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",
   "frame-ancestors 'none'",
@@ -163,6 +164,8 @@ export async function startUiServer(deps: UiDeps, port: number): Promise<UiServe
       }
       return send(res, 200, "text/html", UI_PAGE, { "content-security-policy": PAGE_CSP });
     }
+    // A fixed public asset, so it needs no token: browsers fetch icons without the page's query.
+    if (url.pathname === "/favicon.svg" && req.method === "GET") return send(res, 200, "image/svg+xml", FAVICON_SVG);
     if (!url.pathname.startsWith("/api/")) return sendJson(res, 404, { error: "not found" });
     if (!tokenMatches(req.headers[TOKEN_HEADER])) return sendJson(res, 401, { error: `missing or wrong ${TOKEN_HEADER} header` });
 
