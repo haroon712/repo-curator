@@ -209,7 +209,7 @@ Each file gets exactly one outcome. Rules run by stage, cheapest first, and in t
 | text | `repeated-lines` | yes | `--max-repeated-line-share 0.75` | most lines repeat earlier ones: logs, tables, or machine-written sequences; files under 10 lines are exempt |
 | text | `literal-lines` | yes | `--max-literal-line-share 0.8` | most lines are only numbers, strings and commas: an embedded table or byte array in a code file; prose, JSON, YAML, TOML and XML are exempt |
 | corpus | `duplicate` | yes | | exact duplicate of normalized content already kept earlier in this run |
-| corpus | `near-duplicate` | yes | `--near-duplicate-threshold 0.85` | near-duplicate of a record kept earlier in this run, by MinHash over 5-token shingles; files under 20 tokens are only checked for exact duplicates |
+| corpus | `near-duplicate` | yes | `--near-duplicate-threshold 0.85` | near-duplicate of a record kept earlier in this run: MinHash finds candidates, exact Jaccard over 5-token shingles decides; files under 20 tokens are only checked for exact duplicates |
 
 The `secret` detectors are `aws-access-key-id`, `github-token`, `private-key-block`, `slack-token`, and `generic-api-key`.
 
@@ -225,7 +225,9 @@ The five rules you cannot disable protect the dataset itself. `max-file-bytes` k
 
 `near-duplicate` catches forks, vendored copies and files edited by a few lines, which exact hashing misses. Each kept file gets a MinHash signature of 128 hashes over its lowercased word tokens, taken five at a time. Whitespace, punctuation and case do not change the signature. An LSH index of 16 bands of 8 rows finds candidates without comparing every pair. A pair at similarity 0.85 becomes a candidate 99% of the time, and a pair at 0.75 about 81% of the time. Thresholds below about 0.75 therefore miss some pairs.
 
-Like `duplicate`, the index spans the run, so the first repo in batch order keeps the file and later copies point at its `id`. Similarity is measured on sets of shingles, so a file that repeats another file's text, even many times over, counts as its near-duplicate. The index holds about 0.6 KiB per kept record. A run with `--disable near-duplicate` computes no signatures.
+The signature only finds candidates. The verdict compares each candidate's full set of shingles and computes their exact Jaccard similarity, so the threshold is applied to the true similarity, not an estimate. An estimate from 128 hashes is off by about 0.03 near 0.85, which is enough to move files across the threshold either way. On a 13-repo test batch, the exact check kept 18 files the estimate would have dropped and dropped 1 it would have kept.
+
+Like `duplicate`, the index spans the run, so the first repo in batch order keeps the file and later copies point at its `id`. Similarity is measured on sets of shingles, so a file that repeats another file's text, even many times over, counts as its near-duplicate. The index holds 4 bytes per distinct shingle of each kept record. That came to about 2.6 KiB per record, or about 37% of the kept text, on the same test batch. A run with `--disable near-duplicate` computes no fingerprints.
 
 `bin/` is deliberately not a build-output directory, because Node and Ruby packages keep hand-written entry scripts there. Files that are not valid UTF-8, such as Latin-1 text, are skipped and counted rather than guessed at.
 
