@@ -3,11 +3,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { runCuration } from "../src/curate.ts";
-import { MIN_TOKENS, NearDuplicateIndex, estimateJaccard, minhashSignature } from "../src/minhash.ts";
+import { MIN_TOKENS, NearDuplicateIndex, estimateJaccard, exactJaccard, fingerprint } from "../src/minhash.ts";
 import { compileRules, defaultFilterConfig, firstHit, resolveFilterConfig } from "../src/rules.ts";
 import { isLiteralLine, measureText } from "../src/text.ts";
 import type { RelPath } from "../src/types.ts";
 import { TEST_TOOL, fixtureSource, memorySink, outcomes, testPlan } from "./fixture.ts";
+
+const sig = (text: string) => fingerprint(text)?.signature ?? null;
 
 /** A plausible source file: distinct lines, distinct identifiers. */
 function program(name: string, count = 30): string {
@@ -15,8 +17,8 @@ function program(name: string, count = 30): string {
 }
 
 test("a signature is deterministic, and identical text estimates similarity 1", () => {
-  const a = minhashSignature(program("parse"))!;
-  const b = minhashSignature(program("parse"))!;
+  const a = sig(program("parse"))!;
+  const b = sig(program("parse"))!;
   assert.deepEqual(a, b);
   assert.equal(estimateJaccard(a, b), 1);
 });
@@ -24,32 +26,59 @@ test("a signature is deterministic, and identical text estimates similarity 1", 
 test("formatting and case do not change the fingerprint", () => {
   const text = program("parse");
   const reformatted = text.replaceAll("(", " ( ").replaceAll(";", ";\n").toUpperCase();
-  assert.equal(estimateJaccard(minhashSignature(text)!, minhashSignature(reformatted)!), 1);
+  assert.equal(estimateJaccard(sig(text)!, sig(reformatted)!), 1);
 });
 
 test("a small edit stays near 1 and unrelated code stays near 0", () => {
   const base = program("parse");
   const edited = base.replace("transform7(", "rewrite7(").replace("parse20(", "parseTwenty(");
-  const similar = estimateJaccard(minhashSignature(base)!, minhashSignature(edited)!);
-  const unrelated = estimateJaccard(minhashSignature(base)!, minhashSignature(program("render").replaceAll("input", "node"))!);
+  const similar = estimateJaccard(sig(base)!, sig(edited)!);
+  const unrelated = estimateJaccard(sig(base)!, sig(program("render").replaceAll("input", "node"))!);
   assert.ok(similar >= 0.85, `edited copy estimated at ${similar}`);
   assert.ok(unrelated < 0.2, `unrelated file estimated at ${unrelated}`);
 });
 
-test("files under MIN_TOKENS tokens get no signature", () => {
-  assert.equal(minhashSignature(Array.from({ length: MIN_TOKENS - 1 }, (_, i) => `t${i}`).join(" ")), null);
-  assert.ok(minhashSignature(Array.from({ length: MIN_TOKENS }, (_, i) => `t${i}`).join(" ")));
+test("files under MIN_TOKENS tokens get no fingerprint", () => {
+  assert.equal(sig(Array.from({ length: MIN_TOKENS - 1 }, (_, i) => `t${i}`).join(" ")), null);
+  assert.ok(sig(Array.from({ length: MIN_TOKENS }, (_, i) => `t${i}`).join(" ")));
 });
 
 test("the index finds the closest earlier record, and the first kept wins a tie", () => {
   const index = new NearDuplicateIndex<string>();
-  const signature = minhashSignature(program("parse"))!;
-  assert.equal(index.nearest(signature), null);
-  index.add(minhashSignature(program("render"))!, "render");
-  index.add(signature, "first");
-  index.add(signature, "second");
-  assert.deepEqual(index.nearest(signature), { id: "first", similarity: 1 });
+  const print = fingerprint(program("parse"))!;
+  assert.equal(index.nearest(print), null);
+  index.add(fingerprint(program("render"))!, "render");
+  index.add(print, "first");
+  index.add(print, "second");
+  assert.deepEqual(index.nearest(print), { id: "first", similarity: 1 });
   assert.equal(index.size, 3);
+});
+
+test("exactJaccard counts shared and total distinct shingles", () => {
+  const set = (...xs: number[]) => Uint32Array.from(xs);
+  assert.equal(exactJaccard(set(1, 2, 3, 4), set(3, 4, 5, 6)), 2 / 6);
+  assert.equal(exactJaccard(set(1, 2), set(1, 2)), 1);
+  assert.equal(exactJaccard(set(), set()), 0);
+});
+
+test("the index scores candidates by exact Jaccard, not the MinHash estimate", () => {
+  /** Shingles as the fingerprint builds them, compared as plain strings. */
+  const shingles = (text: string) => {
+    const tokens = text.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
+    return new Set(tokens.slice(0, tokens.length - 4).map((_, i) => tokens.slice(i, i + 5).join(" ")));
+  };
+  const base = program("parse");
+  const index = new NearDuplicateIndex<string>();
+  index.add(fingerprint(base)!, "base");
+  for (const edit of [1, 3, 5]) {
+    let edited = base;
+    for (let i = 0; i < edit; i++) edited = edited.replace(`transform${i}(`, `changed${i}(`);
+    const a = shingles(base), b = shingles(edited);
+    const truth = [...a].filter((x) => b.has(x)).length / new Set([...a, ...b]).size;
+    const match = index.nearest(fingerprint(edited)!);
+    assert.ok(match, `${edit} edits: candidate found`);
+    assert.equal(match.similarity, truth, `${edit} edits`);
+  }
 });
 
 test("literal lines are numbers, strings and list punctuation only", () => {
